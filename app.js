@@ -53,6 +53,7 @@ const slitPositionValue = document.getElementById('slitPositionValue');
 const resetSlitButton = document.getElementById('resetSlitButton');
 const slitWidthInput = document.getElementById('slitWidthInput');
 const captureFpsInput = document.getElementById('captureFpsInput');
+const stepperButtons = Array.from(document.querySelectorAll('.stepper-btn'));
 
 const statusLed = document.getElementById('statusLed');
 const statusText = document.getElementById('statusText');
@@ -204,6 +205,26 @@ function parseBoundedInt(raw, min, max) {
     return Math.max(min, Math.min(max, Math.round(parsed)));
 }
 
+function syncStepperStates() {
+    stepperButtons.forEach(btn => {
+        const targetId = btn.dataset.stepTarget;
+        const delta = Number(btn.dataset.step);
+        if (isCapturing) {
+            btn.disabled = true;
+            return;
+        }
+        if (targetId === 'slitWidthInput') {
+            btn.disabled =
+                (delta < 0 && currentSliceWidth <= MIN_SLICE_WIDTH) ||
+                (delta > 0 && currentSliceWidth >= MAX_SLICE_WIDTH);
+        } else if (targetId === 'captureFpsInput') {
+            btn.disabled =
+                (delta < 0 && currentCaptureFPS <= MIN_CAPTURE_FPS) ||
+                (delta > 0 && currentCaptureFPS >= MAX_CAPTURE_FPS);
+        }
+    });
+}
+
 /**
  * Update slit width in pixels (1 - 100) while respecting active capture lock.
  */
@@ -214,6 +235,7 @@ function setSlitWidth(widthPx, syncInput = true) {
     if (syncInput && slitWidthInput) {
         slitWidthInput.value = String(clamped);
     }
+    syncStepperStates();
 }
 
 /**
@@ -226,6 +248,7 @@ function setCaptureFPS(fps, syncInput = true) {
     if (syncInput && captureFpsInput) {
         captureFpsInput.value = String(clamped);
     }
+    syncStepperStates();
 }
 
 function commitCaptureInputs() {
@@ -242,14 +265,15 @@ function commitCaptureInputs() {
 function setCaptureParamsDisabled(disabled) {
     if (slitWidthInput) {
         slitWidthInput.disabled = disabled;
-        const field = slitWidthInput.closest('.number-field');
+        const field = slitWidthInput.closest('.stepper-field');
         if (field) field.classList.toggle('is-disabled', disabled);
     }
     if (captureFpsInput) {
         captureFpsInput.disabled = disabled;
-        const field = captureFpsInput.closest('.number-field');
+        const field = captureFpsInput.closest('.stepper-field');
         if (field) field.classList.toggle('is-disabled', disabled);
     }
+    syncStepperStates();
 }
 
 /**
@@ -969,6 +993,23 @@ if (captureFpsInput) {
         }
     });
 }
+
+stepperButtons.forEach(btn => {
+    btn.addEventListener('click', event => {
+        if (isCapturing) return;
+        commitCaptureInputs();
+        const targetId = btn.dataset.stepTarget;
+        const baseStep = Number(btn.dataset.step) || 0;
+        const multiplier = event.shiftKey ? (targetId === 'captureFpsInput' ? 10 : 5) : 1;
+        const delta = baseStep * multiplier;
+
+        if (targetId === 'slitWidthInput') {
+            setSlitWidth(currentSliceWidth + delta, true);
+        } else if (targetId === 'captureFpsInput') {
+            setCaptureFPS(currentCaptureFPS + delta, true);
+        }
+    });
+});
 
 // Drag-to-pan exposure strip when overflowing horizontally
 if (slicePreviewContainer) {

@@ -236,8 +236,18 @@
 
                             <div class="param-grid">
                                 <div class="param-field">
-                                    <label for="slitWidthInput" class="control-label">slit width</label>
-                                    <div class="number-field">
+                                    <div class="param-field__header">
+                                        <label for="slitWidthInput" class="control-label">slit width</label>
+                                        <span class="param-unit tabular">px</span>
+                                    </div>
+                                    <div class="stepper-field" data-param="width">
+                                        <button
+                                            type="button"
+                                            class="stepper-btn stepper-btn--dec"
+                                            data-step-target="slitWidthInput"
+                                            data-step="-1"
+                                            aria-label="Decrease slit width"
+                                        >−</button>
                                         <input
                                             id="slitWidthInput"
                                             class="tactile-number tabular"
@@ -247,15 +257,32 @@
                                             step="1"
                                             value="4"
                                             inputmode="numeric"
+                                            title="Edit slit width (1–100 px)"
                                             aria-label="Slit width in pixels"
                                         >
-                                        <span class="field-unit tabular" aria-hidden="true">px</span>
+                                        <button
+                                            type="button"
+                                            class="stepper-btn stepper-btn--inc"
+                                            data-step-target="slitWidthInput"
+                                            data-step="1"
+                                            aria-label="Increase slit width"
+                                        >+</button>
                                     </div>
                                 </div>
 
                                 <div class="param-field">
-                                    <label for="captureFpsInput" class="control-label">capture fps</label>
-                                    <div class="number-field">
+                                    <div class="param-field__header">
+                                        <label for="captureFpsInput" class="control-label">capture fps</label>
+                                        <span class="param-unit tabular">fps</span>
+                                    </div>
+                                    <div class="stepper-field" data-param="fps">
+                                        <button
+                                            type="button"
+                                            class="stepper-btn stepper-btn--dec"
+                                            data-step-target="captureFpsInput"
+                                            data-step="-1"
+                                            aria-label="Decrease capture fps"
+                                        >−</button>
                                         <input
                                             id="captureFpsInput"
                                             class="tactile-number tabular"
@@ -265,9 +292,16 @@
                                             step="1"
                                             value="60"
                                             inputmode="numeric"
+                                            title="Edit capture framerate (1–120 fps)"
                                             aria-label="Capture framerate in frames per second"
                                         >
-                                        <span class="field-unit tabular" aria-hidden="true">fps</span>
+                                        <button
+                                            type="button"
+                                            class="stepper-btn stepper-btn--inc"
+                                            data-step-target="captureFpsInput"
+                                            data-step="1"
+                                            aria-label="Increase capture fps"
+                                        >+</button>
                                     </div>
                                 </div>
                             </div>
