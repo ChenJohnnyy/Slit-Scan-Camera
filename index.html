@@ -3,49 +3,211 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Slit-Scan Camera</title>
+    <title>SLIT—SCAN SC-01 | Optical Slit-Scan Camera</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F1EFEA' stroke='%2367452D' stroke-width='3'/%3E%3Crect x='14.5' y='4' width='3' height='24' fill='%23E65319'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>Slit-Scan Camera</h1>
-        </div>
-        <div id="previewContainer">
-            <video id="preview" autoplay playsinline></video>
-            <div class="center-line"></div>
-        </div>
-        <div class="controls">
-            <div class="control-row">
-                <select id="cameraSelect" class="control-button">
-                    <option value="">Loading cameras...</option>
-                </select>
+    <div class="workbench">
+        <div class="instrument-shell">
+            <div class="walnut-cheek walnut-cheek--left" aria-hidden="true"></div>
+
+            <div class="instrument-body">
+                <header class="instrument-header">
+                    <div class="brand-cluster">
+                        <div class="brand-mark">
+                            <span class="wordmark">SLIT<span class="wordmark-dash">—</span>SCAN</span>
+                            <span class="model-code">SC-01</span>
+                        </div>
+                        <div class="vent-grid" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span><span></span><span></span>
+                            <span></span><span></span><span></span><span></span><span></span><span></span>
+                            <span></span><span></span><span></span><span></span><span></span><span></span>
+                        </div>
+                    </div>
+
+                    <div class="telemetry-bar" aria-live="polite">
+                        <div class="telemetry-item telemetry-status">
+                            <span class="status-led" id="statusLed" data-state="init"></span>
+                            <span class="telemetry-label">STATE</span>
+                            <span class="telemetry-value" id="statusText">INIT</span>
+                        </div>
+                        <div class="telemetry-divider" aria-hidden="true"></div>
+                        <div class="telemetry-item">
+                            <span class="telemetry-label">SLICES</span>
+                            <span class="telemetry-value tabular" id="sliceCount">0000 SL</span>
+                        </div>
+                        <div class="telemetry-divider" aria-hidden="true"></div>
+                        <div class="telemetry-item">
+                            <span class="telemetry-label">TIME</span>
+                            <span class="telemetry-value tabular" id="elapsedTime">00:00.0</span>
+                        </div>
+                        <div class="telemetry-divider" aria-hidden="true"></div>
+                        <div class="telemetry-item">
+                            <span class="telemetry-label">OUTPUT</span>
+                            <span class="telemetry-value tabular" id="outputDimensions">0 × 0 PX</span>
+                        </div>
+                    </div>
+                </header>
+
+                <main class="instrument-deck">
+                    <section class="viewfinder-module" aria-label="Optical Viewfinder">
+                        <div class="module-bar">
+                            <span class="module-title">OPTICAL VIEWFINDER</span>
+                            <span class="module-readout tabular" id="cameraResolution">— × —</span>
+                        </div>
+
+                        <div id="previewContainer" title="Drag horizontally to adjust slit position">
+                            <video id="preview" autoplay playsinline muted></video>
+                            <div class="viewfinder-marks" aria-hidden="true">
+                                <span class="vf-corner vf-tl"></span>
+                                <span class="vf-corner vf-tr"></span>
+                                <span class="vf-corner vf-bl"></span>
+                                <span class="vf-corner vf-br"></span>
+                            </div>
+                            <div class="center-line" id="slitLine"></div>
+                            <div class="camera-overlay" id="cameraOverlay" role="status">
+                                <div class="overlay-card">
+                                    <div class="overlay-badge">OPTICS</div>
+                                    <h2 class="overlay-title" id="cameraOverlayTitle">Initializing Camera</h2>
+                                    <p class="overlay-message" id="cameraOverlayMessage">Waiting for video feed permission...</p>
+                                    <button type="button" id="retryCameraButton" class="tactile-btn overlay-retry" hidden>
+                                        Retry Camera
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="slit-scale-panel">
+                            <div class="slit-scale-header">
+                                <label for="slitPosition" class="control-label">SLIT POSITION</label>
+                                <div class="slit-scale-actions">
+                                    <span class="scale-readout tabular" id="slitPositionValue">50%</span>
+                                    <button type="button" id="resetSlitButton" class="mini-btn" title="Center slit at 50%">CENTER</button>
+                                </div>
+                            </div>
+                            <div class="tuner-housing">
+                                <div class="tuner-ticks" aria-hidden="true"></div>
+                                <input
+                                    id="slitPosition"
+                                    class="tuner-slider"
+                                    type="range"
+                                    min="10"
+                                    max="90"
+                                    value="50"
+                                    step="1"
+                                    aria-label="Slit horizontal position percentage"
+                                >
+                            </div>
+                            <div class="tuner-labels" aria-hidden="true">
+                                <span>10</span>
+                                <span>30</span>
+                                <span>50</span>
+                                <span>70</span>
+                                <span>90</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <aside class="control-deck" aria-label="Camera Controls">
+                        <div class="control-module">
+                            <div class="module-bar">
+                                <span class="module-title">INPUT &amp; APERTURE</span>
+                                <span class="module-readout">60 FPS</span>
+                            </div>
+
+                            <div class="control-group">
+                                <label for="cameraSelect" class="control-label">CAMERA INPUT</label>
+                                <div class="select-housing">
+                                    <select id="cameraSelect" class="tactile-select">
+                                        <option value="">Loading cameras...</option>
+                                    </select>
+                                    <span class="select-chevron" aria-hidden="true">
+                                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                                            <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+                                        </svg>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="control-group">
+                                <span class="control-label" id="slitWidthLabel">SLIT WIDTH</span>
+                                <div class="width-selector" role="group" aria-labelledby="slitWidthLabel">
+                                    <button type="button" class="width-btn" data-width="2" aria-pressed="false">2 PX</button>
+                                    <button type="button" class="width-btn is-active" data-width="4" aria-pressed="true">4 PX</button>
+                                    <button type="button" class="width-btn" data-width="8" aria-pressed="false">8 PX</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="control-module control-module--transport">
+                            <div class="module-bar">
+                                <span class="module-title">SHUTTER TRANSPORT</span>
+                                <span class="module-readout">SLIT CAPTURE</span>
+                            </div>
+
+                            <div class="shutter-well">
+                                <button id="captureButton" type="button" class="shutter-btn" disabled aria-pressed="false">
+                                    <span class="shutter-dot" aria-hidden="true"></span>
+                                    <span class="btn-label">Start Capturing</span>
+                                    <kbd class="key-hint">SPACE</kbd>
+                                </button>
+                            </div>
+
+                            <div class="action-pair">
+                                <button id="downloadButton" type="button" class="tactile-btn" disabled>
+                                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                        <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M3 13H13" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+                                    </svg>
+                                    <span>Download PNG</span>
+                                </button>
+                                <button id="clearButton" type="button" class="tactile-btn tactile-btn--secondary" disabled>
+                                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                        <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+                                    </svg>
+                                    <span>Clear Strip</span>
+                                </button>
+                            </div>
+
+                            <div class="fps-controls" hidden>
+                                <label for="playbackFPS">Playback FPS:</label>
+                                <select id="playbackFPS" class="fps-select">
+                                    <option value="60" selected>60 FPS</option>
+                                    <option value="30">30 FPS</option>
+                                    <option value="24">24 FPS</option>
+                                    <option value="20">20 FPS</option>
+                                    <option value="15">15 FPS</option>
+                                    <option value="10">10 FPS</option>
+                                </select>
+                            </div>
+                        </div>
+                    </aside>
+                </main>
+
+                <section class="strip-module" aria-label="Slit-Scan Exposure Strip">
+                    <div class="module-bar">
+                        <span class="module-title">EXPOSURE STRIP</span>
+                        <span class="module-readout tabular" id="stripMeta">DRAG OR SCROLL TO INSPECT</span>
+                    </div>
+
+                    <div id="slicePreviewContainer">
+                        <div class="strip-empty" id="stripEmptyState">
+                            <div class="strip-empty-icon" aria-hidden="true">
+                                <span class="empty-frame">
+                                    <span class="empty-slit"></span>
+                                </span>
+                            </div>
+                            <p class="strip-empty-text">Press Shutter or Space to scan — move subject across the orange slit</p>
+                        </div>
+                        <canvas id="slicePreview"></canvas>
+                    </div>
+                </section>
             </div>
-            <div class="control-row">
-                <button id="captureButton" class="control-button" disabled>Start Capturing</button>
-            </div>
-            <div class="fps-controls" style="display: none;">
-                <label for="playbackFPS">Playback FPS:</label>
-                <select id="playbackFPS" class="fps-select">
-                    <option value="60" selected>60 FPS</option>
-                    <option value="30">30 FPS</option>
-                    <option value="24">24 FPS</option>
-                    <option value="20">20 FPS</option>
-                    <option value="15">15 FPS</option>
-                    <option value="10">10 FPS</option>
-                </select>
-            </div>
-        </div>
-        <div id="slicePreviewContainer">
-            <canvas id="slicePreview"></canvas>
-        </div>
-        <div class="controls">
-            <div class="control-row">
-                <button id="downloadButton" class="control-button" disabled>Download Image</button>
-                <button id="clearButton" class="control-button" disabled>Clear Image</button>
-            </div>
+
+            <div class="walnut-cheek walnut-cheek--right" aria-hidden="true"></div>
         </div>
     </div>
+
     <script src="app.js"></script>
 </body>
-</html> 
+</html>
