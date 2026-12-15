@@ -3,87 +3,168 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SLIT—SCAN SC-01 | Optical Slit-Scan Camera</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F1EFEA' stroke='%2367452D' stroke-width='3'/%3E%3Crect x='14.5' y='4' width='3' height='24' fill='%23E65319'/%3E%3C/svg%3E">
+    <meta name="theme-color" content="#ECECEE">
+    <script>
+        try {
+            var p = new URLSearchParams(window.location.search).get("theme");
+            var t = p || localStorage.getItem("theme");
+            if (t === "dark") {
+                document.documentElement.setAttribute("data-theme", "dark");
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute("content", "#1A1A1D");
+            }
+        } catch (e) {}
+    </script>
+    <title>slit-scan camera — sc-01</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23ECECEE' stroke='%23d29961' stroke-width='3'/%3E%3Crect x='14.5' y='5' width='3' height='22' fill='%23E45824'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="workbench">
-        <div class="instrument-shell">
-            <div class="walnut-cheek walnut-cheek--left" aria-hidden="true"></div>
-
-            <div class="instrument-body">
-                <header class="instrument-header">
-                    <div class="brand-cluster">
-                        <div class="brand-mark">
-                            <span class="wordmark">SLIT<span class="wordmark-dash">—</span>SCAN</span>
-                            <span class="model-code">SC-01</span>
-                        </div>
-                        <div class="vent-grid" aria-hidden="true">
-                            <span></span><span></span><span></span><span></span><span></span><span></span>
-                            <span></span><span></span><span></span><span></span><span></span><span></span>
-                            <span></span><span></span><span></span><span></span><span></span><span></span>
-                        </div>
+    <div id="page-surface" class="page-surface">
+        <header class="site-header" id="site-header">
+            <div class="container site-header__inner">
+                <div class="brand-group">
+                    <div class="brand" aria-label="sc-01 slit-scan camera">
+                        <span class="brand__window" aria-hidden="true">
+                            <span class="brand__screen">
+                                <svg class="brand__lcd" viewBox="-1.7 -0.3 41.2 10.6" focusable="false">
+                                    <!-- S -->
+                                    <g transform="translate(0 0) skewX(-8)">
+                                        <polygon points="0.745,0.525 1.27,0 4.73,0 5.255,0.525 4.73,1.05 1.27,1.05" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="5.475,0.745 6,1.27 6,4.255 5.475,4.78 4.95,4.255 4.95,1.27" class="brand__seg"></polygon>
+                                        <polygon points="5.475,5.22 6,5.745 6,8.73 5.475,9.255 4.95,8.73 4.95,5.745" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.745,9.475 1.27,8.95 4.73,8.95 5.255,9.475 4.73,10 1.27,10" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.525,5.22 1.05,5.745 1.05,8.73 0.525,9.255 0,8.73 0,5.745" class="brand__seg"></polygon>
+                                        <polygon points="0.525,0.745 1.05,1.27 1.05,4.255 0.525,4.78 0,4.255 0,1.27" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.745,5 1.27,4.475 4.73,4.475 5.255,5 4.73,5.525 1.27,5.525" class="brand__seg brand__seg--on"></polygon>
+                                    </g>
+                                    <!-- C -->
+                                    <g transform="translate(8.2 0) skewX(-8)">
+                                        <polygon points="0.745,0.525 1.27,0 4.73,0 5.255,0.525 4.73,1.05 1.27,1.05" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="5.475,0.745 6,1.27 6,4.255 5.475,4.78 4.95,4.255 4.95,1.27" class="brand__seg"></polygon>
+                                        <polygon points="5.475,5.22 6,5.745 6,8.73 5.475,9.255 4.95,8.73 4.95,5.745" class="brand__seg"></polygon>
+                                        <polygon points="0.745,9.475 1.27,8.95 4.73,8.95 5.255,9.475 4.73,10 1.27,10" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.525,5.22 1.05,5.745 1.05,8.73 0.525,9.255 0,8.73 0,5.745" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.525,0.745 1.05,1.27 1.05,4.255 0.525,4.78 0,4.255 0,1.27" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.745,5 1.27,4.475 4.73,4.475 5.255,5 4.73,5.525 1.27,5.525" class="brand__seg"></polygon>
+                                    </g>
+                                    <!-- - -->
+                                    <g transform="translate(16.4 0) skewX(-8)">
+                                        <polygon points="0.745,0.525 1.27,0 4.73,0 5.255,0.525 4.73,1.05 1.27,1.05" class="brand__seg"></polygon>
+                                        <polygon points="5.475,0.745 6,1.27 6,4.255 5.475,4.78 4.95,4.255 4.95,1.27" class="brand__seg"></polygon>
+                                        <polygon points="5.475,5.22 6,5.745 6,8.73 5.475,9.255 4.95,8.73 4.95,5.745" class="brand__seg"></polygon>
+                                        <polygon points="0.745,9.475 1.27,8.95 4.73,8.95 5.255,9.475 4.73,10 1.27,10" class="brand__seg"></polygon>
+                                        <polygon points="0.525,5.22 1.05,5.745 1.05,8.73 0.525,9.255 0,8.73 0,5.745" class="brand__seg"></polygon>
+                                        <polygon points="0.525,0.745 1.05,1.27 1.05,4.255 0.525,4.78 0,4.255 0,1.27" class="brand__seg"></polygon>
+                                        <polygon points="0.745,5 1.27,4.475 4.73,4.475 5.255,5 4.73,5.525 1.27,5.525" class="brand__seg brand__seg--on"></polygon>
+                                    </g>
+                                    <!-- 0 -->
+                                    <g transform="translate(24.6 0) skewX(-8)">
+                                        <polygon points="0.745,0.525 1.27,0 4.73,0 5.255,0.525 4.73,1.05 1.27,1.05" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="5.475,0.745 6,1.27 6,4.255 5.475,4.78 4.95,4.255 4.95,1.27" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="5.475,5.22 6,5.745 6,8.73 5.475,9.255 4.95,8.73 4.95,5.745" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.745,9.475 1.27,8.95 4.73,8.95 5.255,9.475 4.73,10 1.27,10" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.525,5.22 1.05,5.745 1.05,8.73 0.525,9.255 0,8.73 0,5.745" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.525,0.745 1.05,1.27 1.05,4.255 0.525,4.78 0,4.255 0,1.27" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.745,5 1.27,4.475 4.73,4.475 5.255,5 4.73,5.525 1.27,5.525" class="brand__seg"></polygon>
+                                    </g>
+                                    <!-- 1 -->
+                                    <g transform="translate(32.8 0) skewX(-8)">
+                                        <polygon points="0.745,0.525 1.27,0 4.73,0 5.255,0.525 4.73,1.05 1.27,1.05" class="brand__seg"></polygon>
+                                        <polygon points="5.475,0.745 6,1.27 6,4.255 5.475,4.78 4.95,4.255 4.95,1.27" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="5.475,5.22 6,5.745 6,8.73 5.475,9.255 4.95,8.73 4.95,5.745" class="brand__seg brand__seg--on"></polygon>
+                                        <polygon points="0.745,9.475 1.27,8.95 4.73,8.95 5.255,9.475 4.73,10 1.27,10" class="brand__seg"></polygon>
+                                        <polygon points="0.525,5.22 1.05,5.745 1.05,8.73 0.525,9.255 0,8.73 0,5.745" class="brand__seg"></polygon>
+                                        <polygon points="0.525,0.745 1.05,1.27 1.05,4.255 0.525,4.78 0,4.255 0,1.27" class="brand__seg"></polygon>
+                                        <polygon points="0.745,5 1.27,4.475 4.73,4.475 5.255,5 4.73,5.525 1.27,5.525" class="brand__seg"></polygon>
+                                    </g>
+                                </svg>
+                            </span>
+                        </span>
                     </div>
+                    <h1 class="brand__title">slit-scan camera</h1>
+                </div>
 
-                    <div class="telemetry-bar" aria-live="polite">
-                        <div class="telemetry-item telemetry-status">
-                            <span class="status-led" id="statusLed" data-state="init"></span>
-                            <span class="telemetry-label">STATE</span>
-                            <span class="telemetry-value" id="statusText">INIT</span>
+                <div class="header-actions">
+                    <div class="theme-slide" id="themeSlide" data-on="false">
+                        <div class="theme-slide__legends">
+                            <span class="theme-slide__legend" data-theme-value="light">light</span>
+                            <span class="theme-slide__legend" data-theme-value="dark">dark</span>
                         </div>
-                        <div class="telemetry-divider" aria-hidden="true"></div>
-                        <div class="telemetry-item">
-                            <span class="telemetry-label">SLICES</span>
-                            <span class="telemetry-value tabular" id="sliceCount">0000 SL</span>
-                        </div>
-                        <div class="telemetry-divider" aria-hidden="true"></div>
-                        <div class="telemetry-item">
-                            <span class="telemetry-label">TIME</span>
-                            <span class="telemetry-value tabular" id="elapsedTime">00:00.0</span>
-                        </div>
-                        <div class="telemetry-divider" aria-hidden="true"></div>
-                        <div class="telemetry-item">
-                            <span class="telemetry-label">OUTPUT</span>
-                            <span class="telemetry-value tabular" id="outputDimensions">0 × 0 PX</span>
-                        </div>
+                        <button
+                            type="button"
+                            id="themeToggle"
+                            class="theme-slide__slot"
+                            role="switch"
+                            aria-checked="false"
+                            aria-label="Toggle dark theme"
+                        >
+                            <span class="theme-slide__reveal" aria-hidden="true"></span>
+                            <span class="theme-slide__tab" aria-hidden="true"></span>
+                        </button>
                     </div>
-                </header>
+                </div>
+            </div>
+        </header>
 
-                <main class="instrument-deck">
-                    <section class="viewfinder-module" aria-label="Optical Viewfinder">
-                        <div class="module-bar">
-                            <span class="module-title">OPTICAL VIEWFINDER</span>
-                            <span class="module-readout tabular" id="cameraResolution">— × —</span>
-                        </div>
-
-                        <div id="previewContainer" title="Drag horizontally to adjust slit position">
-                            <video id="preview" autoplay playsinline muted></video>
-                            <div class="viewfinder-marks" aria-hidden="true">
-                                <span class="vf-corner vf-tl"></span>
-                                <span class="vf-corner vf-tr"></span>
-                                <span class="vf-corner vf-bl"></span>
-                                <span class="vf-corner vf-br"></span>
+        <main class="container device-stage" id="main">
+            <div class="device-chassis">
+                <div class="device-plate device-plate--upper">
+                    <section class="viewfinder-column" aria-label="Viewfinder">
+                        <div class="viewfinder-stage">
+                            <div class="plate-header">
+                                <div class="plate-header__left">
+                                    <span class="eyebrow">viewfinder</span>
+                                    <span class="plate-readout tabular" id="cameraResolution">— × —</span>
+                                </div>
+                                <svg class="hardware-grille" viewBox="0 0 84 18" aria-hidden="true">
+                                    <circle cx="5" cy="4" r="2" class="grille-hole"></circle>
+                                    <circle cx="15" cy="4" r="2" class="grille-hole"></circle>
+                                    <circle cx="25" cy="4" r="2" class="grille-hole"></circle>
+                                    <circle cx="35" cy="4" r="2" class="grille-hole"></circle>
+                                    <circle cx="45" cy="4" r="2" class="grille-hole"></circle>
+                                    <circle cx="55" cy="4" r="2" class="grille-hole"></circle>
+                                    <circle cx="65" cy="4" r="2" class="grille-hole"></circle>
+                                    <circle cx="75" cy="4" r="2" class="grille-hole"></circle>
+                                    <circle cx="10" cy="13" r="2" class="grille-hole"></circle>
+                                    <circle cx="20" cy="13" r="2" class="grille-hole"></circle>
+                                    <circle cx="30" cy="13" r="2" class="grille-hole"></circle>
+                                    <circle cx="40" cy="13" r="2" class="grille-hole"></circle>
+                                    <circle cx="50" cy="13" r="2" class="grille-hole"></circle>
+                                    <circle cx="60" cy="13" r="2" class="grille-hole"></circle>
+                                    <circle cx="70" cy="13" r="2" class="grille-hole"></circle>
+                                    <circle cx="80" cy="13" r="2" class="grille-hole"></circle>
+                                </svg>
                             </div>
-                            <div class="center-line" id="slitLine"></div>
-                            <div class="camera-overlay" id="cameraOverlay" role="status">
-                                <div class="overlay-card">
-                                    <div class="overlay-badge">OPTICS</div>
-                                    <h2 class="overlay-title" id="cameraOverlayTitle">Initializing Camera</h2>
-                                    <p class="overlay-message" id="cameraOverlayMessage">Waiting for video feed permission...</p>
-                                    <button type="button" id="retryCameraButton" class="tactile-btn overlay-retry" hidden>
-                                        Retry Camera
-                                    </button>
+
+                            <div id="previewContainer" title="Drag horizontally to adjust slit position">
+                                <video id="preview" autoplay playsinline muted></video>
+                                <div class="viewfinder-marks" aria-hidden="true">
+                                    <span class="vf-corner vf-tl"></span>
+                                    <span class="vf-corner vf-tr"></span>
+                                    <span class="vf-corner vf-bl"></span>
+                                    <span class="vf-corner vf-br"></span>
+                                </div>
+                                <div class="center-line" id="slitLine"></div>
+                                <div class="camera-overlay" id="cameraOverlay" role="status">
+                                    <div class="overlay-card">
+                                        <div class="overlay-badge">optics</div>
+                                        <h2 class="overlay-title" id="cameraOverlayTitle">initializing camera</h2>
+                                        <p class="overlay-message" id="cameraOverlayMessage">waiting for video feed permission...</p>
+                                        <button type="button" id="retryCameraButton" class="mini-btn overlay-retry" hidden>
+                                            retry camera
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="slit-scale-panel">
-                            <div class="slit-scale-header">
-                                <label for="slitPosition" class="control-label">SLIT POSITION</label>
-                                <div class="slit-scale-actions">
+                        <div class="well slit-well">
+                            <div class="slit-well__header">
+                                <label for="slitPosition" class="control-label">slit position</label>
+                                <div class="slit-well__actions">
                                     <span class="scale-readout tabular" id="slitPositionValue">50%</span>
-                                    <button type="button" id="resetSlitButton" class="mini-btn" title="Center slit at 50%">CENTER</button>
+                                    <button type="button" id="resetSlitButton" class="mini-btn" title="Center slit at 50%">center</button>
                                 </div>
                             </div>
                             <div class="tuner-housing">
@@ -99,7 +180,7 @@
                                     aria-label="Slit horizontal position percentage"
                                 >
                             </div>
-                            <div class="tuner-labels" aria-hidden="true">
+                            <div class="tuner-labels tabular" aria-hidden="true">
                                 <span>10</span>
                                 <span>30</span>
                                 <span>50</span>
@@ -109,18 +190,41 @@
                         </div>
                     </section>
 
-                    <aside class="control-deck" aria-label="Camera Controls">
-                        <div class="control-module">
-                            <div class="module-bar">
-                                <span class="module-title">INPUT &amp; APERTURE</span>
-                                <span class="module-readout">60 FPS</span>
+                    <aside class="control-column" aria-label="Camera Controls">
+                        <div class="device-lcd" aria-live="polite">
+                            <div class="device-lcd__gasket">
+                                <div class="device-lcd__screen">
+                                    <div class="lcd-row lcd-row--status">
+                                        <span class="lcd-label">state</span>
+                                        <span class="lcd-status-group">
+                                            <span class="status-led" id="statusLed" data-state="init"></span>
+                                            <span class="lcd-value" id="statusText">init</span>
+                                        </span>
+                                    </div>
+                                    <div class="lcd-grid">
+                                        <div class="lcd-cell">
+                                            <span class="lcd-label">slices</span>
+                                            <span class="lcd-value tabular" id="sliceCount">0000 sl</span>
+                                        </div>
+                                        <div class="lcd-cell">
+                                            <span class="lcd-label">time</span>
+                                            <span class="lcd-value tabular" id="elapsedTime">00:00.0</span>
+                                        </div>
+                                        <div class="lcd-cell lcd-cell--wide">
+                                            <span class="lcd-label">output</span>
+                                            <span class="lcd-value tabular" id="outputDimensions">0 × 0 px</span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
+                        </div>
 
+                        <div class="well control-well control-well--params">
                             <div class="control-group">
-                                <label for="cameraSelect" class="control-label">CAMERA INPUT</label>
+                                <label for="cameraSelect" class="control-label">camera input</label>
                                 <div class="select-housing">
                                     <select id="cameraSelect" class="tactile-select">
-                                        <option value="">Loading cameras...</option>
+                                        <option value="">loading cameras...</option>
                                     </select>
                                     <span class="select-chevron" aria-hidden="true">
                                         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -130,42 +234,61 @@
                                 </div>
                             </div>
 
-                            <div class="control-group">
-                                <span class="control-label" id="slitWidthLabel">SLIT WIDTH</span>
-                                <div class="width-selector" role="group" aria-labelledby="slitWidthLabel">
-                                    <button type="button" class="width-btn" data-width="2" aria-pressed="false">2 PX</button>
-                                    <button type="button" class="width-btn is-active" data-width="4" aria-pressed="true">4 PX</button>
-                                    <button type="button" class="width-btn" data-width="8" aria-pressed="false">8 PX</button>
+                            <div class="param-grid">
+                                <div class="param-field">
+                                    <label for="slitWidthInput" class="control-label">slit width</label>
+                                    <div class="number-field">
+                                        <input
+                                            id="slitWidthInput"
+                                            class="tactile-number tabular"
+                                            type="number"
+                                            min="1"
+                                            max="100"
+                                            step="1"
+                                            value="4"
+                                            inputmode="numeric"
+                                            aria-label="Slit width in pixels"
+                                        >
+                                        <span class="field-unit tabular" aria-hidden="true">px</span>
+                                    </div>
+                                </div>
+
+                                <div class="param-field">
+                                    <label for="captureFpsInput" class="control-label">capture fps</label>
+                                    <div class="number-field">
+                                        <input
+                                            id="captureFpsInput"
+                                            class="tactile-number tabular"
+                                            type="number"
+                                            min="1"
+                                            max="120"
+                                            step="1"
+                                            value="60"
+                                            inputmode="numeric"
+                                            aria-label="Capture framerate in frames per second"
+                                        >
+                                        <span class="field-unit tabular" aria-hidden="true">fps</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="control-module control-module--transport">
-                            <div class="module-bar">
-                                <span class="module-title">SHUTTER TRANSPORT</span>
-                                <span class="module-readout">SLIT CAPTURE</span>
-                            </div>
-
-                            <div class="shutter-well">
-                                <button id="captureButton" type="button" class="shutter-btn" disabled aria-pressed="false">
-                                    <span class="shutter-dot" aria-hidden="true"></span>
-                                    <span class="btn-label">Start Capturing</span>
-                                    <kbd class="key-hint">SPACE</kbd>
-                                </button>
-                            </div>
+                        <div class="well control-well control-well--transport">
+                            <span class="control-label">shutter transport</span>
+                            <button id="captureButton" type="button" class="shutter-trigger" disabled aria-pressed="false">
+                                <span class="shutter-cap-well" aria-hidden="true">
+                                    <span class="shutter-cap"></span>
+                                </span>
+                                <span class="btn-label">start capturing</span>
+                                <kbd class="key-hint">space</kbd>
+                            </button>
 
                             <div class="action-pair">
-                                <button id="downloadButton" type="button" class="tactile-btn" disabled>
-                                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                        <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M3 13H13" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
-                                    </svg>
-                                    <span>Download PNG</span>
+                                <button id="downloadButton" type="button" class="key-btn key-btn--primary" disabled>
+                                    <span>download png</span>
                                 </button>
-                                <button id="clearButton" type="button" class="tactile-btn tactile-btn--secondary" disabled>
-                                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                        <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
-                                    </svg>
-                                    <span>Clear Strip</span>
+                                <button id="clearButton" type="button" class="key-btn" disabled>
+                                    <span>clear strip</span>
                                 </button>
                             </div>
 
@@ -182,12 +305,14 @@
                             </div>
                         </div>
                     </aside>
-                </main>
+                </div>
 
-                <section class="strip-module" aria-label="Slit-Scan Exposure Strip">
-                    <div class="module-bar">
-                        <span class="module-title">EXPOSURE STRIP</span>
-                        <span class="module-readout tabular" id="stripMeta">DRAG OR SCROLL TO INSPECT</span>
+                <div class="chassis-seam" aria-hidden="true"></div>
+
+                <section class="device-plate device-plate--strip" aria-label="Slit-Scan Exposure Strip">
+                    <div class="plate-header">
+                        <span class="eyebrow">exposure strip</span>
+                        <span class="plate-readout tabular" id="stripMeta">drag or scroll to inspect</span>
                     </div>
 
                     <div id="slicePreviewContainer">
@@ -197,15 +322,13 @@
                                     <span class="empty-slit"></span>
                                 </span>
                             </div>
-                            <p class="strip-empty-text">Press Shutter or Space to scan — move subject across the orange slit</p>
+                            <p class="strip-empty-text">press shutter or space to scan — move subject across the orange slit</p>
                         </div>
                         <canvas id="slicePreview"></canvas>
                     </div>
                 </section>
             </div>
-
-            <div class="walnut-cheek walnut-cheek--right" aria-hidden="true"></div>
-        </div>
+        </main>
     </div>
 
     <script src="app.js"></script>

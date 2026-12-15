@@ -5,9 +5,17 @@ let captureInterval = null;
 let captureStartTime = 0;
 
 const SLICE_WIDTH = 4; // Default slit width in pixels
-const CAPTURE_FPS = 60; // Fixed capture framerate
+const MIN_SLICE_WIDTH = 1;
+const MAX_SLICE_WIDTH = 100;
+
+const CAPTURE_FPS = 60; // Default capture framerate
+const MIN_CAPTURE_FPS = 1;
+const MAX_CAPTURE_FPS = 120;
+
 let currentSliceWidth = SLICE_WIDTH;
 let activeSliceWidth = SLICE_WIDTH;
+let currentCaptureFPS = CAPTURE_FPS;
+let activeCaptureFPS = CAPTURE_FPS;
 let slitPosition = 0.5; // Normalized horizontal slit coordinate (0.10 - 0.90)
 let playbackFPS = 60;
 
@@ -43,7 +51,8 @@ const slitLine = document.getElementById('slitLine');
 const slitPositionInput = document.getElementById('slitPosition');
 const slitPositionValue = document.getElementById('slitPositionValue');
 const resetSlitButton = document.getElementById('resetSlitButton');
-const widthButtons = Array.from(document.querySelectorAll('.width-btn'));
+const slitWidthInput = document.getElementById('slitWidthInput');
+const captureFpsInput = document.getElementById('captureFpsInput');
 
 const statusLed = document.getElementById('statusLed');
 const statusText = document.getElementById('statusText');
@@ -57,6 +66,44 @@ const cameraOverlay = document.getElementById('cameraOverlay');
 const cameraOverlayTitle = document.getElementById('cameraOverlayTitle');
 const cameraOverlayMessage = document.getElementById('cameraOverlayMessage');
 const retryCameraButton = document.getElementById('retryCameraButton');
+
+const themeSlide = document.getElementById('themeSlide');
+const themeToggle = document.getElementById('themeToggle');
+const themeLegends = Array.from(document.querySelectorAll('[data-theme-value]'));
+
+/**
+ * Apply and persist light/dark hardware theme matching the portfolio switch.
+ */
+function applyTheme(theme, persist = true) {
+    const isDark = theme === 'dark';
+    const next = isDark ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+        themeMeta.setAttribute('content', isDark ? '#1A1A1D' : '#ECECEE');
+    }
+
+    if (themeSlide) {
+        themeSlide.setAttribute('data-on', String(isDark));
+    }
+    if (themeToggle) {
+        themeToggle.setAttribute('aria-checked', String(isDark));
+    }
+
+    if (persist) {
+        try {
+            localStorage.setItem('theme', next);
+        } catch {
+            // ignore storage errors in restricted contexts
+        }
+    }
+}
+
+function initializeTheme() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    applyTheme(isDark ? 'dark' : 'light', false);
+}
 
 /**
  * Update the hardware status indicator LED and label.
@@ -116,18 +163,18 @@ function updateTelemetry(elapsedMs = 0) {
     const outHeight = count > 0 ? (captureVideoHeight || preview.videoHeight || 0) : 0;
 
     if (sliceCountEl) {
-        sliceCountEl.textContent = String(count).padStart(4, '0') + ' SL';
+        sliceCountEl.textContent = String(count).padStart(4, '0') + ' sl';
     }
     if (elapsedTimeEl) {
         elapsedTimeEl.textContent = formatElapsed(elapsedMs);
     }
     if (outputDimensionsEl) {
-        outputDimensionsEl.textContent = `${outWidth} × ${outHeight} PX`;
+        outputDimensionsEl.textContent = `${outWidth} × ${outHeight} px`;
     }
     if (stripMetaEl) {
         stripMetaEl.textContent = count > 0
-            ? `${outWidth} × ${outHeight} PX · ${activeSliceWidth}PX SLIT`
-            : 'DRAG OR SCROLL TO INSPECT';
+            ? `${outWidth} × ${outHeight} px · ${activeSliceWidth}px · ${activeCaptureFPS} fps`
+            : 'drag or scroll to inspect';
     }
 }
 
@@ -149,23 +196,60 @@ function setSlitPosition(percent) {
     }
 }
 
-/**
- * Toggle slit-width selector buttons while respecting active capture lock.
- */
-function setSlitWidth(widthPx) {
-    if (isCapturing) return;
-    currentSliceWidth = widthPx;
-    widthButtons.forEach(btn => {
-        const isSelected = Number(btn.dataset.width) === widthPx;
-        btn.classList.toggle('is-active', isSelected);
-        btn.setAttribute('aria-pressed', String(isSelected));
-    });
+function parseBoundedInt(raw, min, max) {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return null;
+    return Math.max(min, Math.min(max, Math.round(parsed)));
 }
 
-function setWidthButtonsDisabled(disabled) {
-    widthButtons.forEach(btn => {
-        btn.disabled = disabled;
-    });
+/**
+ * Update slit width in pixels (1 - 100) while respecting active capture lock.
+ */
+function setSlitWidth(widthPx, syncInput = true) {
+    if (isCapturing) return;
+    const clamped = Math.max(MIN_SLICE_WIDTH, Math.min(MAX_SLICE_WIDTH, Math.round(widthPx)));
+    currentSliceWidth = clamped;
+    if (syncInput && slitWidthInput) {
+        slitWidthInput.value = String(clamped);
+    }
+}
+
+/**
+ * Update capture framerate in FPS (1 - 120) while respecting active capture lock.
+ */
+function setCaptureFPS(fps, syncInput = true) {
+    if (isCapturing) return;
+    const clamped = Math.max(MIN_CAPTURE_FPS, Math.min(MAX_CAPTURE_FPS, Math.round(fps)));
+    currentCaptureFPS = clamped;
+    if (syncInput && captureFpsInput) {
+        captureFpsInput.value = String(clamped);
+    }
+}
+
+function commitCaptureInputs() {
+    if (slitWidthInput) {
+        const parsedWidth = parseBoundedInt(slitWidthInput.value, MIN_SLICE_WIDTH, MAX_SLICE_WIDTH);
+        setSlitWidth(parsedWidth !== null ? parsedWidth : currentSliceWidth, true);
+    }
+    if (captureFpsInput) {
+        const parsedFps = parseBoundedInt(captureFpsInput.value, MIN_CAPTURE_FPS, MAX_CAPTURE_FPS);
+        setCaptureFPS(parsedFps !== null ? parsedFps : currentCaptureFPS, true);
+    }
+}
+
+function setCaptureParamsDisabled(disabled) {
+    if (slitWidthInput) {
+        slitWidthInput.disabled = disabled;
+        const field = slitWidthInput.closest('.number-field');
+        if (field) field.classList.toggle('is-disabled', disabled);
+    }
+    if (captureFpsInput) {
+        captureFpsInput.disabled = disabled;
+        const field = captureFpsInput.closest('.number-field');
+        if (field) field.classList.toggle('is-disabled', disabled);
+    }
 }
 
 /**
@@ -175,25 +259,25 @@ function describeCameraError(error) {
     const name = error && error.name ? error.name : '';
     if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         return {
-            title: 'Camera Permission Required',
-            message: 'Allow camera access in your browser settings, then press Retry Camera.'
+            title: 'camera permission required',
+            message: 'allow camera access in your browser settings, then press retry camera.'
         };
     }
     if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
         return {
-            title: 'No Camera Found',
-            message: 'Connect or enable a camera device, then press Retry Camera.'
+            title: 'no camera found',
+            message: 'connect or enable a camera device, then press retry camera.'
         };
     }
     if (name === 'NotReadableError' || name === 'TrackStartError') {
         return {
-            title: 'Camera In Use',
-            message: 'Another application may be using your camera. Close it and retry.'
+            title: 'camera in use',
+            message: 'another application may be using your camera. close it and retry.'
         };
     }
     return {
-        title: 'Camera Unavailable',
-        message: 'Unable to open video feed. Verify permissions or HTTPS and try again.'
+        title: 'camera unavailable',
+        message: 'unable to open video feed. verify permissions or https and try again.'
     };
 }
 
@@ -202,19 +286,19 @@ function describeCameraError(error) {
  */
 async function getCameras() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setStatus('error', 'NO SIGNAL');
-        cameraSelect.innerHTML = '<option value="">Camera API unavailable</option>';
+        setStatus('error', 'no signal');
+        cameraSelect.innerHTML = '<option value="">camera api unavailable</option>';
         showCameraOverlay(
-            'Camera API Unavailable',
-            'Use a modern browser over HTTPS or localhost to access camera feeds.',
+            'camera api unavailable',
+            'use a modern browser over https or localhost to access camera feeds.',
             false
         );
         captureButton.disabled = true;
         return;
     }
 
-    setStatus('init', 'INIT');
-    showCameraOverlay('Initializing Camera', 'Waiting for camera feed permission...', false);
+    setStatus('init', 'init');
+    showCameraOverlay('initializing camera', 'waiting for camera feed permission...', false);
 
     try {
         // Request temporary stream first so device labels populate across desktop and mobile
@@ -271,11 +355,11 @@ async function getCameras() {
         }
 
         if (cameraSelect.options.length === 0) {
-            cameraSelect.innerHTML = '<option value="">No cameras found</option>';
-            setStatus('error', 'NO SIGNAL');
+            cameraSelect.innerHTML = '<option value="">no cameras found</option>';
+            setStatus('error', 'no signal');
             showCameraOverlay(
-                'No Camera Found',
-                'No video input devices were detected. Connect a camera and retry.',
+                'no camera found',
+                'no video input devices were detected. connect a camera and retry.',
                 true
             );
             captureButton.disabled = true;
@@ -285,11 +369,26 @@ async function getCameras() {
         await startCamera();
     } catch (error) {
         console.error('Error getting cameras:', error);
-        cameraSelect.innerHTML = '<option value="">No cameras found</option>';
-        setStatus('error', 'NO SIGNAL');
+        cameraSelect.innerHTML = '<option value="">no cameras found</option>';
+        setStatus('error', 'no signal');
         captureButton.disabled = true;
         const info = describeCameraError(error);
         showCameraOverlay(info.title, info.message, true);
+    }
+}
+
+function syncPreviewFrameSize() {
+    if (!preview || !previewContainer) return;
+    if (preview.videoWidth > 0 && preview.videoHeight > 0) {
+        const aspectRatio = preview.videoWidth / preview.videoHeight;
+        preview.style.aspectRatio = String(aspectRatio);
+        const maxH = window.innerWidth <= 768 ? 220 : 360;
+        // Constrain bezel max-width to match rendered height so slit hairline never overhangs
+        previewContainer.style.maxWidth = Math.round(maxH * aspectRatio) + 'px';
+        previewContainer.classList.add('has-stream');
+        if (cameraResolutionEl) {
+            cameraResolutionEl.textContent = `${preview.videoWidth} × ${preview.videoHeight}`;
+        }
     }
 }
 
@@ -301,7 +400,7 @@ async function startCamera() {
         stopCapturing();
     }
 
-    setStatus('init', 'INIT');
+    setStatus('init', 'init');
 
     try {
         if (stream) {
@@ -348,27 +447,16 @@ async function startCamera() {
 
         await preview.play().catch(() => {});
 
-        if (preview.videoWidth > 0 && preview.videoHeight > 0) {
-            const aspectRatio = preview.videoWidth / preview.videoHeight;
-            preview.style.aspectRatio = String(aspectRatio);
-            if (previewContainer) {
-                // Constrain bezel max-width to match rendered height so slit hairline never overhangs
-                previewContainer.style.maxWidth = Math.round(360 * aspectRatio) + 'px';
-                previewContainer.classList.add('has-stream');
-            }
-            if (cameraResolutionEl) {
-                cameraResolutionEl.textContent = `${preview.videoWidth} × ${preview.videoHeight}`;
-            }
-        }
+        syncPreviewFrameSize();
 
         hideCameraOverlay();
         captureButton.disabled = false;
         clearButton.disabled = capturedSlices.length === 0;
-        setStatus(capturedSlices.length > 0 ? 'captured' : 'ready', capturedSlices.length > 0 ? 'CAPTURED' : 'READY');
+        setStatus(capturedSlices.length > 0 ? 'captured' : 'ready', capturedSlices.length > 0 ? 'captured' : 'ready');
     } catch (error) {
         console.error('Error starting camera:', error);
         captureButton.disabled = true;
-        setStatus('error', 'NO SIGNAL');
+        setStatus('error', 'no signal');
         if (cameraResolutionEl) {
             cameraResolutionEl.textContent = '— × —';
         }
@@ -399,7 +487,7 @@ function stopCamera() {
     captureButton.disabled = true;
     downloadButton.disabled = capturedSlices.length === 0;
     clearButton.disabled = capturedSlices.length === 0;
-    setStatus('error', 'NO SIGNAL');
+    setStatus('error', 'no signal');
 }
 
 /**
@@ -408,10 +496,13 @@ function stopCamera() {
 function startCapturing() {
     if (!stream || !preview.videoWidth || !preview.videoHeight) return;
 
+    commitCaptureInputs();
+
     isCapturing = true;
     captureVideoWidth = preview.videoWidth;
     captureVideoHeight = preview.videoHeight;
-    activeSliceWidth = currentSliceWidth;
+    activeSliceWidth = Math.min(currentSliceWidth, captureVideoWidth);
+    activeCaptureFPS = currentCaptureFPS;
     captureStartTime = performance.now();
 
     capturedSlices = [];
@@ -433,7 +524,7 @@ function startCapturing() {
     captureButton.classList.add('recording');
     captureButton.setAttribute('aria-pressed', 'true');
     if (captureButtonLabel) {
-        captureButtonLabel.textContent = 'Stop Capturing';
+        captureButtonLabel.textContent = 'stop capturing';
     }
     if (previewContainer) {
         previewContainer.classList.add('is-recording');
@@ -441,11 +532,11 @@ function startCapturing() {
 
     downloadButton.disabled = true;
     clearButton.disabled = true;
-    setWidthButtonsDisabled(true);
-    setStatus('scanning', 'SCANNING');
+    setCaptureParamsDisabled(true);
+    setStatus('scanning', 'scanning');
     updateTelemetry(0);
 
-    const interval = 1000 / CAPTURE_FPS;
+    const interval = 1000 / activeCaptureFPS;
     captureInterval = setInterval(captureSlice, interval);
 }
 
@@ -464,23 +555,23 @@ function stopCapturing() {
     captureButton.classList.remove('recording');
     captureButton.setAttribute('aria-pressed', 'false');
     if (captureButtonLabel) {
-        captureButtonLabel.textContent = 'Start Capturing';
+        captureButtonLabel.textContent = 'start capturing';
     }
     if (previewContainer) {
         previewContainer.classList.remove('is-recording');
     }
 
-    setWidthButtonsDisabled(false);
+    setCaptureParamsDisabled(false);
 
     const hasSlices = capturedSlices.length > 0;
     downloadButton.disabled = !hasSlices;
     clearButton.disabled = !hasSlices;
 
     if (hasSlices) {
-        setStatus('captured', 'CAPTURED');
+        setStatus('captured', 'captured');
         updateTelemetry(elapsedMs);
     } else {
-        setStatus(stream ? 'ready' : 'error', stream ? 'READY' : 'NO SIGNAL');
+        setStatus(stream ? 'ready' : 'error', stream ? 'ready' : 'no signal');
         updateTelemetry(0);
     }
 }
@@ -552,7 +643,7 @@ function updateSlicePreview(incremental = false) {
     const originalHeight = captureVideoHeight || preview.videoHeight;
     if (!originalHeight) return;
 
-    const maxHeight = window.innerWidth <= 768 ? 220 : 300;
+    const maxHeight = window.innerWidth <= 768 ? 160 : 300;
     const scale = Math.min(1, maxHeight / originalHeight);
     const totalHeight = Math.max(1, Math.round(originalHeight * scale));
     const totalWidth = capturedSlices.length * activeSliceWidth;
@@ -710,7 +801,7 @@ function clearSlices() {
     downloadButton.disabled = true;
     clearButton.disabled = true;
     updateTelemetry(0);
-    setStatus(stream ? 'ready' : 'error', stream ? 'READY' : 'NO SIGNAL');
+    setStatus(stream ? 'ready' : 'error', stream ? 'ready' : 'no signal');
 }
 
 function updatePlaybackFPS() {
@@ -745,6 +836,22 @@ if (retryCameraButton) {
     retryCameraButton.addEventListener('click', getCameras);
 }
 
+if (themeToggle) {
+    themeToggle.addEventListener('click', () => {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        applyTheme(isDark ? 'light' : 'dark');
+    });
+}
+
+themeLegends.forEach(legend => {
+    legend.addEventListener('click', () => {
+        const nextTheme = legend.dataset.themeValue;
+        if (nextTheme === 'light' || nextTheme === 'dark') {
+            applyTheme(nextTheme);
+        }
+    });
+});
+
 if (playbackFPSSelect) {
     playbackFPSSelect.addEventListener('change', updatePlaybackFPS);
 }
@@ -765,6 +872,9 @@ if (resetSlitButton) {
 // Direct pointer drag inside optical viewfinder to scrub slit position
 if (previewContainer) {
     let isScrubbingSlit = false;
+    let touchCandidate = false;
+    let touchStartX = 0;
+    let touchStartY = 0;
 
     const updateSlitFromPointer = clientX => {
         const rect = previewContainer.getBoundingClientRect();
@@ -777,6 +887,12 @@ if (previewContainer) {
         if (cameraOverlay && !cameraOverlay.hidden && cameraOverlay.contains(event.target)) {
             return;
         }
+        if (event.pointerType === 'touch') {
+            touchCandidate = true;
+            touchStartX = event.clientX;
+            touchStartY = event.clientY;
+            return;
+        }
         isScrubbingSlit = true;
         if (previewContainer.setPointerCapture) {
             previewContainer.setPointerCapture(event.pointerId);
@@ -785,11 +901,29 @@ if (previewContainer) {
     });
 
     previewContainer.addEventListener('pointermove', event => {
+        if (event.pointerType === 'touch' && touchCandidate && !isScrubbingSlit) {
+            const dx = event.clientX - touchStartX;
+            const dy = event.clientY - touchStartY;
+            if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+                touchCandidate = false;
+                return;
+            }
+            if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+                isScrubbingSlit = true;
+                touchCandidate = false;
+                if (previewContainer.setPointerCapture) {
+                    previewContainer.setPointerCapture(event.pointerId);
+                }
+                updateSlitFromPointer(event.clientX);
+            }
+            return;
+        }
         if (!isScrubbingSlit) return;
         updateSlitFromPointer(event.clientX);
     });
 
     const stopSlitScrub = event => {
+        touchCandidate = false;
         if (!isScrubbingSlit) return;
         isScrubbingSlit = false;
         if (previewContainer.releasePointerCapture && previewContainer.hasPointerCapture(event.pointerId)) {
@@ -801,15 +935,40 @@ if (previewContainer) {
     previewContainer.addEventListener('pointercancel', stopSlitScrub);
 }
 
-// Slit width selector
-widthButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-        const width = Number(btn.dataset.width);
-        if (width > 0) {
-            setSlitWidth(width);
+// Editable slit width & capture FPS fields
+if (slitWidthInput) {
+    slitWidthInput.addEventListener('input', () => {
+        const parsed = parseBoundedInt(slitWidthInput.value, MIN_SLICE_WIDTH, MAX_SLICE_WIDTH);
+        if (parsed !== null) {
+            setSlitWidth(parsed, false);
         }
     });
-});
+    slitWidthInput.addEventListener('change', commitCaptureInputs);
+    slitWidthInput.addEventListener('blur', commitCaptureInputs);
+    slitWidthInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            commitCaptureInputs();
+            slitWidthInput.blur();
+        }
+    });
+}
+
+if (captureFpsInput) {
+    captureFpsInput.addEventListener('input', () => {
+        const parsed = parseBoundedInt(captureFpsInput.value, MIN_CAPTURE_FPS, MAX_CAPTURE_FPS);
+        if (parsed !== null) {
+            setCaptureFPS(parsed, false);
+        }
+    });
+    captureFpsInput.addEventListener('change', commitCaptureInputs);
+    captureFpsInput.addEventListener('blur', commitCaptureInputs);
+    captureFpsInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            commitCaptureInputs();
+            captureFpsInput.blur();
+        }
+    });
+}
 
 // Drag-to-pan exposure strip when overflowing horizontally
 if (slicePreviewContainer) {
@@ -870,16 +1029,19 @@ document.addEventListener('keydown', event => {
     }
 });
 
-// Keep preview strip height synchronized across responsive viewport changes
+// Keep viewfinder and preview strip synchronized across responsive viewport changes
 window.addEventListener('resize', () => {
+    syncPreviewFrameSize();
     if (capturedSlices.length > 0) {
         updateSlicePreview(false);
     }
 });
 
 // Initialize instrument state
+initializeTheme();
 setSlitPosition(50);
-setSlitWidth(SLICE_WIDTH);
+setSlitWidth(SLICE_WIDTH, true);
+setCaptureFPS(CAPTURE_FPS, true);
 updateTelemetry(0);
 initializePlaybackFPS();
 getCameras();
