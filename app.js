@@ -12,27 +12,24 @@ const CAPTURE_FPS = 60; // Default capture framerate
 const MIN_CAPTURE_FPS = 1;
 const MAX_CAPTURE_FPS = 120;
 
+const MAX_CHUNK_WIDTH = 4096;
+const MAX_PREVIEW_BITMAP_WIDTH = 16384;
+
 let currentSliceWidth = SLICE_WIDTH;
 let activeSliceWidth = SLICE_WIDTH;
 let currentCaptureFPS = CAPTURE_FPS;
 let activeCaptureFPS = CAPTURE_FPS;
-let slitPosition = 0.5; // Normalized horizontal slit coordinate (0.10 - 0.90)
+let slitPosition = 0.5; // Normalized horizontal slit coordinate (0.00 - 1.00)
 let playbackFPS = 60;
 
 let captureVideoWidth = 0;
 let captureVideoHeight = 0;
-let previewRenderedHeight = 0;
-let previewRenderedSlices = 0;
+let fullResChunks = [];
+let slicesPerChunk = 1024;
 
-// Reusable offscreen canvases to avoid per-frame DOM allocations at 60 FPS
+// Reusable offscreen capture canvas
 const captureCanvas = document.createElement('canvas');
 const captureCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
-
-const sliceScratchCanvas = document.createElement('canvas');
-const sliceScratchCtx = sliceScratchCanvas.getContext('2d');
-
-const previewBufferCanvas = document.createElement('canvas');
-const previewBufferCtx = previewBufferCanvas.getContext('2d');
 
 // Primary DOM elements
 const preview = document.getElementById('preview');
@@ -180,14 +177,15 @@ function updateTelemetry(elapsedMs = 0) {
 }
 
 /**
- * Set normalized slit horizontal position (clamped 10% - 90%) and sync visuals.
+ * Set normalized slit horizontal position (clamped 0% - 100%) and sync visuals.
  */
 function setSlitPosition(percent) {
-    const clamped = Math.max(10, Math.min(90, Math.round(percent)));
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)));
     slitPosition = clamped / 100;
 
     if (slitLine) {
         slitLine.style.left = `${clamped}%`;
+        slitLine.style.transform = `translateX(-${clamped}%)`;
     }
     if (slitPositionInput && Number(slitPositionInput.value) !== clamped) {
         slitPositionInput.value = String(clamped);
@@ -530,10 +528,8 @@ function startCapturing() {
     captureStartTime = performance.now();
 
     capturedSlices = [];
-    previewRenderedHeight = 0;
-    previewRenderedSlices = 0;
-    previewBufferCanvas.width = 0;
-    previewBufferCanvas.height = 0;
+    fullResChunks = [];
+    slicesPerChunk = Math.max(1, Math.floor(MAX_CHUNK_WIDTH / activeSliceWidth));
 
     const previewCtx = slicePreview.getContext('2d');
     if (previewCtx && slicePreview.width > 0 && slicePreview.height > 0) {
@@ -541,6 +537,8 @@ function startCapturing() {
     }
     slicePreview.width = 0;
     slicePreview.height = 0;
+    slicePreview.style.width = '';
+    slicePreview.style.height = '';
     slicePreviewContainer.style.height = '';
     slicePreviewContainer.scrollLeft = 0;
     slicePreviewContainer.classList.remove('has-slices');
@@ -621,119 +619,113 @@ function captureSlice() {
     const imageData = captureCtx.getImageData(sliceX, 0, activeSliceWidth, height);
 
     capturedSlices.push(imageData);
-    updateSlicePreview(true);
+    appendSliceToFullRes(imageData, capturedSlices.length - 1);
+    updateSlicePreview();
     updateTelemetry(performance.now() - captureStartTime);
 }
 
 /**
- * Grow the offscreen preview backing buffer cleanly when strip width exceeds capacity.
+ * Append a full-resolution slice into chunked offscreen backing canvases matching export pixels.
  */
-function ensurePreviewBuffer(totalWidth, totalHeight) {
-    if (previewBufferCanvas.height !== totalHeight || previewBufferCanvas.width === 0) {
-        const nextCapacity = Math.max(1024, Math.pow(2, Math.ceil(Math.log2(Math.max(1, totalWidth)))));
-        previewBufferCanvas.width = nextCapacity;
-        previewBufferCanvas.height = totalHeight;
-        previewRenderedHeight = totalHeight;
-        previewRenderedSlices = 0;
-        return false; // Needs full redraw
-    }
+function appendSliceToFullRes(imageData, sliceIndex) {
+    const height = captureVideoHeight || imageData.height;
+    const chunkIdx = Math.floor(sliceIndex / slicesPerChunk);
+    const offsetInChunk = (sliceIndex % slicesPerChunk) * activeSliceWidth;
+    const requiredWidth = offsetInChunk + activeSliceWidth;
+    const maxChunkWidth = slicesPerChunk * activeSliceWidth;
 
-    if (totalWidth > previewBufferCanvas.width) {
-        let nextCapacity = previewBufferCanvas.width * 2;
-        while (nextCapacity < totalWidth) {
+    let chunk = fullResChunks[chunkIdx];
+    if (!chunk) {
+        const initialCapacity = Math.min(maxChunkWidth, Math.max(512, activeSliceWidth * 128));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(requiredWidth, initialCapacity);
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        chunk = { canvas, ctx, usedWidth: 0 };
+        fullResChunks[chunkIdx] = chunk;
+    } else if (requiredWidth > chunk.canvas.width) {
+        let nextCapacity = chunk.canvas.width * 2;
+        while (nextCapacity < requiredWidth) {
             nextCapacity *= 2;
         }
+        nextCapacity = Math.min(maxChunkWidth, nextCapacity);
 
         const snapshot = document.createElement('canvas');
-        snapshot.width = previewBufferCanvas.width;
-        snapshot.height = previewBufferCanvas.height;
-        const snapshotCtx = snapshot.getContext('2d');
-        snapshotCtx.drawImage(previewBufferCanvas, 0, 0);
+        snapshot.width = chunk.usedWidth;
+        snapshot.height = chunk.canvas.height;
+        snapshot.getContext('2d').drawImage(chunk.canvas, 0, 0);
 
-        previewBufferCanvas.width = nextCapacity;
-        previewBufferCtx.clearRect(0, 0, nextCapacity, totalHeight);
-        previewBufferCtx.drawImage(snapshot, 0, 0);
+        chunk.canvas.width = nextCapacity;
+        chunk.ctx.clearRect(0, 0, nextCapacity, height);
+        chunk.ctx.drawImage(snapshot, 0, 0);
     }
 
-    return true;
+    chunk.ctx.putImageData(imageData, offsetInChunk, 0);
+    chunk.usedWidth = Math.max(chunk.usedWidth, requiredWidth);
 }
 
 /**
- * Draw captured slices 1:1 unstretched into #slicePreview.
+ * Draw captured slices into #slicePreview with uniform scaling true to the full-res export.
  */
-function updateSlicePreview(incremental = false) {
+function updateSlicePreview() {
     if (capturedSlices.length === 0) return;
 
     const originalHeight = captureVideoHeight || preview.videoHeight;
     if (!originalHeight) return;
 
+    const exportWidth = capturedSlices.length * activeSliceWidth;
     const maxHeight = window.innerWidth <= 768 ? 160 : 300;
     const scale = Math.min(1, maxHeight / originalHeight);
-    const totalHeight = Math.max(1, Math.round(originalHeight * scale));
-    const totalWidth = capturedSlices.length * activeSliceWidth;
+    const displayHeight = Math.max(1, originalHeight * scale);
+    const displayWidth = Math.max(1, exportWidth * scale);
 
-    if (sliceScratchCanvas.width !== activeSliceWidth || sliceScratchCanvas.height !== originalHeight) {
-        sliceScratchCanvas.width = activeSliceWidth;
-        sliceScratchCanvas.height = originalHeight;
+    const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDprForWidth = MAX_PREVIEW_BITMAP_WIDTH / displayWidth;
+    const effectiveDpr = Math.min(rawDpr, maxDprForWidth);
+
+    const bitmapWidth = Math.max(1, Math.round(displayWidth * effectiveDpr));
+    const bitmapHeight = Math.max(1, Math.round(displayHeight * effectiveDpr));
+
+    if (slicePreview.width !== bitmapWidth || slicePreview.height !== bitmapHeight) {
+        slicePreview.width = bitmapWidth;
+        slicePreview.height = bitmapHeight;
     }
-
-    const bufferPreserved = ensurePreviewBuffer(totalWidth, totalHeight);
-    const canAppendOne =
-        incremental &&
-        bufferPreserved &&
-        previewRenderedHeight === totalHeight &&
-        previewRenderedSlices === capturedSlices.length - 1;
-
-    if (canAppendOne) {
-        const latestIndex = capturedSlices.length - 1;
-        sliceScratchCtx.putImageData(capturedSlices[latestIndex], 0, 0);
-        previewBufferCtx.drawImage(
-            sliceScratchCanvas,
-            latestIndex * activeSliceWidth,
-            0,
-            activeSliceWidth,
-            totalHeight
-        );
-        previewRenderedSlices = capturedSlices.length;
-    } else {
-        previewBufferCtx.clearRect(0, 0, previewBufferCanvas.width, totalHeight);
-        for (let i = 0; i < capturedSlices.length; i++) {
-            sliceScratchCtx.putImageData(capturedSlices[i], 0, 0);
-            previewBufferCtx.drawImage(
-                sliceScratchCanvas,
-                i * activeSliceWidth,
-                0,
-                activeSliceWidth,
-                totalHeight
-            );
-        }
-        previewRenderedHeight = totalHeight;
-        previewRenderedSlices = capturedSlices.length;
-    }
-
-    if (slicePreview.width !== totalWidth || slicePreview.height !== totalHeight) {
-        slicePreview.width = totalWidth;
-        slicePreview.height = totalHeight;
-        // Account for 2px top+bottom border so content height matches exact canvas height 1:1
-        slicePreviewContainer.style.height = (totalHeight + 2) + 'px';
-    }
+    slicePreview.style.width = `${displayWidth}px`;
+    slicePreview.style.height = `${displayHeight}px`;
 
     const previewCtx = slicePreview.getContext('2d');
-    previewCtx.clearRect(0, 0, totalWidth, totalHeight);
-    previewCtx.drawImage(
-        previewBufferCanvas,
-        0,
-        0,
-        totalWidth,
-        totalHeight,
-        0,
-        0,
-        totalWidth,
-        totalHeight
-    );
+    previewCtx.clearRect(0, 0, bitmapWidth, bitmapHeight);
+    previewCtx.imageSmoothingEnabled = true;
+    previewCtx.imageSmoothingQuality = 'high';
 
+    let srcXAccum = 0;
+    for (let i = 0; i < fullResChunks.length; i++) {
+        const chunk = fullResChunks[i];
+        if (!chunk || chunk.usedWidth === 0) continue;
+
+        const dstX = Math.round((srcXAccum / exportWidth) * bitmapWidth);
+        srcXAccum += chunk.usedWidth;
+        const dstEndX = Math.round((srcXAccum / exportWidth) * bitmapWidth);
+        const dstW = Math.max(0, dstEndX - dstX);
+
+        if (dstW > 0) {
+            previewCtx.drawImage(
+                chunk.canvas,
+                0,
+                0,
+                chunk.usedWidth,
+                originalHeight,
+                dstX,
+                0,
+                dstW,
+                bitmapHeight
+            );
+        }
+    }
+
+    slicePreviewContainer.style.height = '';
     slicePreviewContainer.classList.add('has-slices');
-    slicePreviewContainer.scrollLeft = Math.max(0, totalWidth - slicePreviewContainer.clientWidth);
+    slicePreviewContainer.scrollLeft = Math.max(0, Math.ceil(displayWidth) - slicePreviewContainer.clientWidth);
 }
 
 /**
@@ -807,10 +799,7 @@ function clearSlices() {
     }
 
     capturedSlices = [];
-    previewRenderedHeight = 0;
-    previewRenderedSlices = 0;
-    previewBufferCanvas.width = 0;
-    previewBufferCanvas.height = 0;
+    fullResChunks = [];
 
     const previewCtx = slicePreview.getContext('2d');
     if (previewCtx && slicePreview.width > 0 && slicePreview.height > 0) {
@@ -818,6 +807,8 @@ function clearSlices() {
     }
     slicePreview.width = 0;
     slicePreview.height = 0;
+    slicePreview.style.width = '';
+    slicePreview.style.height = '';
     slicePreviewContainer.style.height = '';
     slicePreviewContainer.scrollLeft = 0;
     slicePreviewContainer.classList.remove('has-slices');
@@ -833,7 +824,7 @@ function updatePlaybackFPS() {
     const newFPS = parseInt(playbackFPSSelect.value, 10);
     if (newFPS >= 1 && newFPS <= 100) {
         playbackFPS = newFPS;
-        updateSlicePreview(false);
+        updateSlicePreview();
     }
 }
 
@@ -1074,7 +1065,7 @@ document.addEventListener('keydown', event => {
 window.addEventListener('resize', () => {
     syncPreviewFrameSize();
     if (capturedSlices.length > 0) {
-        updateSlicePreview(false);
+        updateSlicePreview();
     }
 });
 

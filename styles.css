@@ -917,22 +917,27 @@ body {
     inset: 4px 10px;
     pointer-events: none;
     background-image:
+        linear-gradient(
+            90deg,
+            transparent calc(100% - 1px),
+            var(--fg-faint) calc(100% - 1px)
+        ),
         repeating-linear-gradient(
             90deg,
             var(--fg-faint) 0,
             var(--fg-faint) 1px,
             transparent 1px,
-            transparent 10%
+            transparent 25%
         ),
         repeating-linear-gradient(
             90deg,
             var(--border-strong) 0,
             var(--border-strong) 1px,
             transparent 1px,
-            transparent 2.5%
+            transparent 6.25%
         );
-    background-size: 100% 7px, 100% 3.5px;
-    background-position: left bottom, left bottom;
+    background-size: 100% 7px, 100% 7px, 100% 3.5px;
+    background-position: left bottom, left bottom, left bottom;
     background-repeat: no-repeat;
     opacity: 0.65;
 }
@@ -1633,6 +1638,8 @@ body {
 #slicePreviewContainer.has-slices {
     cursor: grab;
     background-image: none;
+    min-height: 0;
+    height: auto;
 }
 
 #slicePreviewContainer.is-dragging {
@@ -1923,6 +1930,10 @@ body {
 
     #slicePreviewContainer {
         min-height: 118px;
+    }
+
+    #slicePreviewContainer.has-slices {
+        min-height: 0;
     }
 
     /* 4. Primary shutter + quick export/reset in thumb zone */
