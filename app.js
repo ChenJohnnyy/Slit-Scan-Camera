@@ -14,6 +14,7 @@ const MAX_CAPTURE_FPS = 120;
 
 const MAX_CHUNK_WIDTH = 4096;
 const MAX_PREVIEW_BITMAP_WIDTH = 16384;
+const MAX_PREVIEW_BITMAP_AREA = 16777216; // iOS Safari draws nothing past this
 
 let currentSliceWidth = SLICE_WIDTH;
 let activeSliceWidth = SLICE_WIDTH;
@@ -57,6 +58,12 @@ const sliceCountEl = document.getElementById('sliceCount');
 const elapsedTimeEl = document.getElementById('elapsedTime');
 const cameraResolutionEl = document.getElementById('cameraResolution');
 const stripMetaEl = document.getElementById('stripMeta');
+const expandButton = document.getElementById('expandButton');
+const viewer = document.getElementById('viewer');
+const viewerStage = document.getElementById('viewerStage');
+const viewerImage = document.getElementById('viewerImage');
+const viewerMeta = document.getElementById('viewerMeta');
+const viewerZoom = document.getElementById('viewerZoom');
 
 const cameraOverlay = document.getElementById('cameraOverlay');
 const cameraOverlayTitle = document.getElementById('cameraOverlayTitle');
@@ -751,6 +758,7 @@ function startCapturing() {
 
     downloadButton.disabled = true;
     clearButton.disabled = true;
+    setViewable(false);
     setCaptureParamsDisabled(true);
     setStatus('scanning', 'Scanning');
     updateTelemetry(0);
@@ -784,6 +792,7 @@ function stopCapturing() {
     const hasSlices = capturedSlices.length > 0;
     downloadButton.disabled = !hasSlices;
     clearButton.disabled = !hasSlices;
+    setViewable(hasSlices);
 
     if (hasSlices) {
         setStatus('captured', 'Captured');
@@ -861,6 +870,44 @@ function appendSliceToFullRes(imageData, sliceIndex) {
 }
 
 /**
+ * Draw the whole scan into a canvas shown at the given CSS size.
+ */
+function drawScan(canvas, displayWidth, displayHeight) {
+    const exportWidth = capturedSlices.length * activeSliceWidth;
+    const exportHeight = captureVideoHeight || preview.videoHeight;
+    const density = Math.min(
+        window.devicePixelRatio || 1,
+        2,
+        MAX_PREVIEW_BITMAP_WIDTH / displayWidth,
+        Math.sqrt(MAX_PREVIEW_BITMAP_AREA / (displayWidth * displayHeight))
+    );
+    const bitmapWidth = Math.max(1, Math.round(displayWidth * density));
+    const bitmapHeight = Math.max(1, Math.round(displayHeight * density));
+
+    if (canvas.width !== bitmapWidth || canvas.height !== bitmapHeight) {
+        canvas.width = bitmapWidth;
+        canvas.height = bitmapHeight;
+    }
+    canvas.style.width = `${displayWidth}px`;
+    canvas.style.height = `${displayHeight}px`;
+
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, bitmapWidth, bitmapHeight);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    let srcX = 0;
+    fullResChunks.forEach(chunk => {
+        const dstX = Math.round((srcX / exportWidth) * bitmapWidth);
+        srcX += chunk.usedWidth;
+        const dstW = Math.round((srcX / exportWidth) * bitmapWidth) - dstX;
+        if (dstW > 0) {
+            ctx.drawImage(chunk.canvas, 0, 0, chunk.usedWidth, exportHeight, dstX, 0, dstW, bitmapHeight);
+        }
+    });
+}
+
+/**
  * Draw captured slices into #slicePreview with uniform scaling true to the full-res export.
  */
 function updateSlicePreview() {
@@ -876,49 +923,7 @@ function updateSlicePreview() {
     const displayHeight = Math.max(1, originalHeight * scale);
     const displayWidth = Math.max(1, exportWidth * scale);
 
-    const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
-    const maxDprForWidth = MAX_PREVIEW_BITMAP_WIDTH / displayWidth;
-    const effectiveDpr = Math.min(rawDpr, maxDprForWidth);
-
-    const bitmapWidth = Math.max(1, Math.round(displayWidth * effectiveDpr));
-    const bitmapHeight = Math.max(1, Math.round(displayHeight * effectiveDpr));
-
-    if (slicePreview.width !== bitmapWidth || slicePreview.height !== bitmapHeight) {
-        slicePreview.width = bitmapWidth;
-        slicePreview.height = bitmapHeight;
-    }
-    slicePreview.style.width = `${displayWidth}px`;
-    slicePreview.style.height = `${displayHeight}px`;
-
-    const previewCtx = slicePreview.getContext('2d');
-    previewCtx.clearRect(0, 0, bitmapWidth, bitmapHeight);
-    previewCtx.imageSmoothingEnabled = true;
-    previewCtx.imageSmoothingQuality = 'high';
-
-    let srcXAccum = 0;
-    for (let i = 0; i < fullResChunks.length; i++) {
-        const chunk = fullResChunks[i];
-        if (!chunk || chunk.usedWidth === 0) continue;
-
-        const dstX = Math.round((srcXAccum / exportWidth) * bitmapWidth);
-        srcXAccum += chunk.usedWidth;
-        const dstEndX = Math.round((srcXAccum / exportWidth) * bitmapWidth);
-        const dstW = Math.max(0, dstEndX - dstX);
-
-        if (dstW > 0) {
-            previewCtx.drawImage(
-                chunk.canvas,
-                0,
-                0,
-                chunk.usedWidth,
-                originalHeight,
-                dstX,
-                0,
-                dstW,
-                bitmapHeight
-            );
-        }
-    }
+    drawScan(slicePreview, displayWidth, displayHeight);
 
     slicePreviewContainer.classList.add('has-slices');
     slicePreviewContainer.scrollLeft = Math.max(0, Math.ceil(displayWidth) - slicePreviewContainer.clientWidth);
@@ -1010,6 +1015,7 @@ function clearSlices() {
 
     downloadButton.disabled = true;
     clearButton.disabled = true;
+    setViewable(false);
     updateTelemetry(0);
     setStatus(stream ? 'ready' : 'error', stream ? 'Ready' : 'No signal');
 }
@@ -1318,45 +1324,122 @@ wheels.forEach(wheel => {
 });
 
 // Drag-to-pan exposure strip when overflowing horizontally
-if (slicePreviewContainer) {
-    let isPanningStrip = false;
-    let panStartX = 0;
-    let panStartScroll = 0;
+/**
+ * Drag to scroll with a mouse or pen, and tell a drag from a click.
+ * Fingers use the browser's own scrolling.
+ */
+function makePannable(element, onClick) {
+    let from = null;
+    let moved = false;
 
-    slicePreviewContainer.addEventListener('pointerdown', event => {
-        if (!slicePreviewContainer.classList.contains('has-slices')) return;
-        if (slicePreviewContainer.scrollWidth <= slicePreviewContainer.clientWidth) return;
-        isPanningStrip = true;
-        panStartX = event.clientX;
-        panStartScroll = slicePreviewContainer.scrollLeft;
-        slicePreviewContainer.classList.add('is-dragging');
-        if (slicePreviewContainer.setPointerCapture) {
-            slicePreviewContainer.setPointerCapture(event.pointerId);
-        }
+    element.addEventListener('pointerdown', event => {
+        moved = false;
+        if (event.pointerType === 'touch' || event.button !== 0) return;
+        from = { x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop };
     });
 
-    slicePreviewContainer.addEventListener('pointermove', event => {
-        if (!isPanningStrip) return;
-        const deltaX = event.clientX - panStartX;
-        slicePreviewContainer.scrollLeft = panStartScroll - deltaX;
+    element.addEventListener('pointermove', event => {
+        if (!from) return;
+        const dx = event.clientX - from.x;
+        const dy = event.clientY - from.y;
+        if (!moved && Math.hypot(dx, dy) > 4) {
+            moved = true;
+            element.setPointerCapture(event.pointerId);
+            element.classList.add('is-dragging');
+        }
+        if (!moved) return;
+        element.scrollLeft = from.left - dx;
+        element.scrollTop = from.top - dy;
     });
 
-    const endStripPan = event => {
-        if (!isPanningStrip) return;
-        isPanningStrip = false;
-        slicePreviewContainer.classList.remove('is-dragging');
-        if (slicePreviewContainer.releasePointerCapture && slicePreviewContainer.hasPointerCapture(event.pointerId)) {
-            slicePreviewContainer.releasePointerCapture(event.pointerId);
-        }
+    const end = () => {
+        from = null;
+        element.classList.remove('is-dragging');
     };
+    element.addEventListener('pointerup', end);
+    element.addEventListener('pointercancel', end);
 
-    slicePreviewContainer.addEventListener('pointerup', endStripPan);
-    slicePreviewContainer.addEventListener('pointercancel', endStripPan);
+    element.addEventListener('click', event => {
+        if (!moved) onClick(event);
+        moved = false;
+    });
 }
+
+/**
+ * Full-screen viewer: the scan fitted to the screen, or filling it to pan along.
+ */
+let viewerFilled = false;
+
+function setViewable(viewable) {
+    expandButton.hidden = !viewable;
+    expandButton.parentElement.classList.toggle('is-viewable', viewable);
+}
+
+function layoutViewer() {
+    const width = capturedSlices.length * activeSliceWidth;
+    const height = captureVideoHeight;
+    const across = viewerStage.clientWidth / width;
+    const down = viewerStage.clientHeight / height;
+    const fit = Math.min(across, down);
+    // Filling stops at twice life size, or a thin scan would blow up into blur
+    const fill = Math.min(Math.max(across, down), Math.max(2, fit));
+    const canZoom = fill > fit * 1.1;
+    viewerFilled = viewerFilled && canZoom;
+
+    const scale = viewerFilled ? fill : fit;
+    drawScan(viewerImage, Math.max(1, width * scale), Math.max(1, height * scale));
+    viewer.classList.toggle('can-zoom', canZoom);
+    viewer.classList.toggle('is-filled', viewerFilled);
+    viewerZoom.disabled = !canZoom;
+    viewerZoom.querySelector('.key__label').textContent = viewerFilled ? 'fit' : 'fill';
+}
+
+function openViewer() {
+    if (isCapturing || capturedSlices.length === 0 || viewer.open) return;
+    endSweep();
+    viewerFilled = false;
+    viewerMeta.textContent = stripMetaEl.textContent;
+    viewer.showModal();
+    layoutViewer();
+}
+
+/**
+ * Switch between fit and fill, keeping the given point of the image in the middle.
+ */
+function toggleViewerZoom(x = 0.5, y = 0.5) {
+    viewerFilled = !viewerFilled;
+    layoutViewer();
+    viewerStage.scrollLeft = x * viewerImage.offsetWidth - viewerStage.clientWidth / 2;
+    viewerStage.scrollTop = y * viewerImage.offsetHeight - viewerStage.clientHeight / 2;
+}
+
+makePannable(slicePreviewContainer, openViewer);
+expandButton.addEventListener('click', openViewer);
+
+makePannable(viewerStage, event => {
+    const box = viewerImage.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width;
+    const y = (event.clientY - box.top) / box.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) {
+        viewer.close();
+    } else if (viewer.classList.contains('can-zoom')) {
+        toggleViewerZoom(x, y);
+    }
+});
+
+viewerZoom.addEventListener('click', () => toggleViewerZoom());
+document.getElementById('viewerSave').addEventListener('click', downloadImage);
+document.getElementById('viewerClose').addEventListener('click', () => viewer.close());
+viewer.addEventListener('close', () => {
+    if (viewer.open) return;
+    // Hand the full-size bitmap's memory back
+    viewerImage.width = 0;
+    viewerImage.height = 0;
+});
 
 // Spacebar shutter shortcut
 document.addEventListener('keydown', event => {
-    if (event.code !== 'Space' || event.repeat) return;
+    if (event.code !== 'Space' || event.repeat || viewer.open) return;
 
     const target = event.target;
     if (target) {
@@ -1384,6 +1467,9 @@ window.addEventListener('resize', () => {
     syncPreviewFrameSize();
     if (capturedSlices.length > 0) {
         updateSlicePreview();
+    }
+    if (viewer.open) {
+        layoutViewer();
     }
 });
 

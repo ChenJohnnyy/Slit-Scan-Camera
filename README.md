@@ -9,6 +9,7 @@ A web-based application that creates slit-scan photography effects using your co
 - Live slit-scan image construction
 - Slit position anywhere across the frame
 - Slit width (1–100 px) and capture rate (1–120 fps) on thumbwheels
+- Full-screen view of the finished scan
 - Save the full-resolution image as PNG (opens the share sheet on phones)
 - Light and dark themes
 
@@ -18,7 +19,8 @@ A web-based application that creates slit-scan photography effects using your co
 2. Drag across the viewfinder, or use the slider, to place the orange slit
 3. Roll the wheels to set slit width and fps. Tap the top or bottom half of a wheel to step by one, or type in the number below it
 4. Press the orange shutter (or the space bar) to start scanning, and again to stop
-5. Swipe the exposure strip to look over the result, then press **save** or **clear**
+5. Swipe the exposure strip to look over the result, or tap it to see it full screen. Tap the image there to fill the screen and pan along it
+6. Press **save** or **clear**
 
 ## Technical Requirements
 

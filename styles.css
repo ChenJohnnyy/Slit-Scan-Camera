@@ -888,6 +888,7 @@ button:disabled {
 }
 
 .casing--strip {
+    position: relative;
     padding: 9px;
 }
 
@@ -911,12 +912,34 @@ button:disabled {
     outline-color: var(--accent);
 }
 
-#slicePreviewContainer.has-slices {
-    cursor: grab;
+.is-viewable #slicePreviewContainer {
+    cursor: zoom-in;
 }
 
-#slicePreviewContainer.is-dragging {
+.casing--strip #slicePreviewContainer.is-dragging {
     cursor: grabbing;
+}
+
+/* Marks the strip as something that opens; the whole strip is the target */
+.expand {
+    position: absolute;
+    right: 9px;
+    bottom: 9px;
+    display: grid;
+    place-items: end;
+    width: 44px;
+    height: 44px;
+    padding: 5px;
+    border-radius: 4px;
+    cursor: zoom-in;
+}
+
+.expand svg {
+    width: 24px;
+    padding: 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.62);
+    fill: #F2F2F5;
 }
 
 /* Out of flow, so neither an empty canvas nor a long scan can stretch the panel */
@@ -943,6 +966,89 @@ button:disabled {
 
 .has-slices .strip-hint {
     display: none;
+}
+
+/* ---------- Full-screen viewer ---------- */
+
+.viewer {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    background: #000;
+    color: var(--fg);
+}
+
+.viewer[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    animation: viewer-in var(--dur) var(--ease-out);
+}
+
+.viewer[open] canvas {
+    animation: viewer-image-in 420ms var(--ease-out);
+}
+
+@keyframes viewer-in {
+    from { opacity: 0; }
+}
+
+@keyframes viewer-image-in {
+    from { opacity: 0; transform: translateY(8px); }
+}
+
+.viewer__stage {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+.viewer__stage::-webkit-scrollbar {
+    display: none;
+}
+
+/* Auto margins centre it without cutting off the start when it overflows */
+.viewer__stage canvas {
+    flex: none;
+    margin: auto;
+}
+
+.viewer.can-zoom canvas {
+    cursor: zoom-in;
+}
+
+.viewer.is-filled canvas {
+    cursor: zoom-out;
+}
+
+.viewer__stage.is-dragging canvas {
+    cursor: grabbing;
+}
+
+.viewer__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px max(20px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    background: var(--bg);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+    .viewer[open] {
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto;
+    }
+
+    .viewer__bar {
+        flex-direction: column-reverse;
+        justify-content: center;
+        padding: 14px max(16px, env(safe-area-inset-right)) 14px 16px;
+    }
 }
 
 /* ---------- Deck ---------- */

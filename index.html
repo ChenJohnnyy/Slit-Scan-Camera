@@ -111,6 +111,9 @@
                             <p class="strip-hint" id="stripEmptyState">Press the shutter, then move something across the orange line.</p>
                             <canvas id="slicePreview"></canvas>
                         </div>
+                        <button type="button" class="expand" id="expandButton" aria-label="View exposure full screen" hidden>
+                            <svg viewBox="0 0 13 13" aria-hidden="true" focusable="false"><path d="M8 0h5v5h-2V2H8zM0 8h2v3h3v2H0z"/></svg>
+                        </button>
                     </div>
                 </div>
 
@@ -159,6 +162,30 @@
             </section>
         </div>
     </main>
+
+    <!-- The finished scan, full screen. Always dark, like the app's other screens -->
+    <dialog class="viewer" id="viewer" data-theme="dark" aria-label="Exposure, full screen">
+        <div class="viewer__stage" id="viewerStage">
+            <canvas id="viewerImage" role="img" aria-label="Your slit-scan image"></canvas>
+        </div>
+        <div class="viewer__bar">
+            <span class="caption" id="viewerMeta"></span>
+            <div class="bank">
+                <button type="button" class="key" id="viewerZoom">
+                    <span class="key__cap" aria-hidden="true"></span>
+                    <span class="key__label">fill</span>
+                </button>
+                <button type="button" class="key key--primary" id="viewerSave" aria-label="Save PNG">
+                    <span class="key__cap" aria-hidden="true"></span>
+                    <span class="key__label">save</span>
+                </button>
+                <button type="button" class="key" id="viewerClose" autofocus>
+                    <span class="key__cap" aria-hidden="true"></span>
+                    <span class="key__label">close</span>
+                </button>
+            </div>
+        </div>
+    </dialog>
 
     <script src="app.js"></script>
 </body>
