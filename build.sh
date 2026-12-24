@@ -15,6 +15,7 @@ echo "Copying files..."
 cp index.html dist/ || { echo "Error: Failed to copy index.html"; exit 1; }
 cp styles.css dist/ || { echo "Error: Failed to copy styles.css"; exit 1; }
 cp app.js dist/ || { echo "Error: Failed to copy app.js"; exit 1; }
+cp -R fonts dist/ || { echo "Error: Failed to copy fonts"; exit 1; }
 cp _redirects dist/ || { echo "Error: Failed to copy _redirects"; exit 1; }
 
 # Verify files were copied
