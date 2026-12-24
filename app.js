@@ -14,13 +14,13 @@ const MAX_CAPTURE_FPS = 120;
 
 const MAX_CHUNK_WIDTH = 4096;
 const MAX_PREVIEW_BITMAP_WIDTH = 16384;
+const MAX_PREVIEW_BITMAP_AREA = 16777216; // iOS Safari draws nothing past this
 
 let currentSliceWidth = SLICE_WIDTH;
 let activeSliceWidth = SLICE_WIDTH;
 let currentCaptureFPS = CAPTURE_FPS;
 let activeCaptureFPS = CAPTURE_FPS;
 let slitPosition = 0.5; // Normalized horizontal slit coordinate (0.00 - 1.00)
-let playbackFPS = 60;
 
 let captureVideoWidth = 0;
 let captureVideoHeight = 0;
@@ -41,7 +41,6 @@ const captureButton = document.getElementById('captureButton');
 const captureButtonLabel = captureButton.querySelector('.btn-label');
 const downloadButton = document.getElementById('downloadButton');
 const clearButton = document.getElementById('clearButton');
-const playbackFPSSelect = document.getElementById('playbackFPS');
 
 // Instrument UI elements
 const slitLine = document.getElementById('slitLine');
@@ -50,15 +49,21 @@ const slitPositionValue = document.getElementById('slitPositionValue');
 const resetSlitButton = document.getElementById('resetSlitButton');
 const slitWidthInput = document.getElementById('slitWidthInput');
 const captureFpsInput = document.getElementById('captureFpsInput');
-const stepperButtons = Array.from(document.querySelectorAll('.stepper-btn'));
+const wheels = Array.from(document.querySelectorAll('.wheel'));
 
-const statusLed = document.getElementById('statusLed');
+const lcd = document.getElementById('lcd');
+const lcdIconPaths = Array.from(document.querySelectorAll('.lcd__icon path'));
 const statusText = document.getElementById('statusText');
 const sliceCountEl = document.getElementById('sliceCount');
 const elapsedTimeEl = document.getElementById('elapsedTime');
-const outputDimensionsEl = document.getElementById('outputDimensions');
 const cameraResolutionEl = document.getElementById('cameraResolution');
 const stripMetaEl = document.getElementById('stripMeta');
+const expandButton = document.getElementById('expandButton');
+const viewer = document.getElementById('viewer');
+const viewerStage = document.getElementById('viewerStage');
+const viewerImage = document.getElementById('viewerImage');
+const viewerMeta = document.getElementById('viewerMeta');
+const viewerZoom = document.getElementById('viewerZoom');
 
 const cameraOverlay = document.getElementById('cameraOverlay');
 const cameraOverlayTitle = document.getElementById('cameraOverlayTitle');
@@ -70,23 +75,22 @@ const themeToggle = document.getElementById('themeToggle');
 const themeLegends = Array.from(document.querySelectorAll('[data-theme-value]'));
 
 /**
- * Apply and persist light/dark hardware theme matching the portfolio switch.
+ * Apply and persist the light or dark theme.
  */
 function applyTheme(theme, persist = true) {
+    const root = document.documentElement;
     const isDark = theme === 'dark';
     const next = isDark ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', next);
+    const changed = (root.getAttribute('data-theme') === 'dark') !== isDark;
+
+    const tabFrom = getComputedStyle(themeToggle.querySelector('.theme-slide__tab')).transform;
+
+    themeSlide.setAttribute('data-on', String(isDark));
+    themeToggle.setAttribute('aria-checked', String(isDark));
 
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
         themeMeta.setAttribute('content', isDark ? '#1A1A1D' : '#ECECEE');
-    }
-
-    if (themeSlide) {
-        themeSlide.setAttribute('data-on', String(isDark));
-    }
-    if (themeToggle) {
-        themeToggle.setAttribute('aria-checked', String(isDark));
     }
 
     if (persist) {
@@ -96,6 +100,120 @@ function applyTheme(theme, persist = true) {
             // ignore storage errors in restricted contexts
         }
     }
+
+    const swap = () => {
+        // Colours land at once, so none are still easing when the sweep uncovers them
+        root.classList.add('theme-swapping');
+        root.setAttribute('data-theme', next);
+        void root.offsetWidth;
+        root.classList.remove('theme-swapping');
+    };
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!changed) return;
+    endSweep();
+    // A scan needs every frame it can get, so it never shares them with the sweep
+    if (!persist || still || isCapturing) {
+        swap();
+        return;
+    }
+    sweepTheme(isDark, tabFrom, swap);
+}
+
+/**
+ * The portfolio's theme change: a pool of light swings in from the top right
+ * for light, and back out the same way for dark. A copy of the page in the old
+ * theme lies over the live one and is masked away by the pool. Being a copy and
+ * not a snapshot, its shutter glides along with the live one underneath.
+ */
+let endSweep = () => {};
+
+function sweepTheme(toDark, tabFrom, swap) {
+    const stage = document.getElementById('main');
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const radius = Math.max(Math.hypot(w, h) * 0.92, 1380);
+    const rest = { x: w * 0.48, y: h * 0.5 };
+    const away = { x: w + radius * 0.85, y: -radius * 0.55 };
+
+    const overlay = document.createElement('div');
+    overlay.className = 'theme-transition-overlay';
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.setAttribute('data-theme', toDark ? 'light' : 'dark');
+    overlay.inert = true;
+
+    // The ids stay, as the styles use them. The copy comes after the live page,
+    // so looking one up still finds the live element.
+    const copy = stage.cloneNode(true);
+    copy.style.marginTop = `-${window.scrollY}px`;
+
+    // What cloning leaves behind: typed values, the strip and the live picture
+    const fields = copy.querySelectorAll('input, select');
+    stage.querySelectorAll('input, select').forEach((field, i) => {
+        fields[i].value = field.value;
+    });
+    const strip = copy.querySelector('#slicePreview');
+    if (slicePreview.width && slicePreview.height) {
+        strip.getContext('2d').drawImage(slicePreview, 0, 0);
+    }
+    const picture = document.createElement('canvas');
+    picture.id = 'preview';
+    const scale = Math.min(1, preview.clientWidth * window.devicePixelRatio / (preview.videoWidth || 1));
+    picture.width = Math.max(1, Math.round(preview.videoWidth * scale));
+    picture.height = Math.max(1, Math.round(preview.videoHeight * scale));
+    const pictureContext = picture.getContext('2d');
+    const drawPicture = () => {
+        if (preview.readyState >= 2) {
+            pictureContext.drawImage(preview, 0, 0, picture.width, picture.height);
+        }
+    };
+    drawPicture();
+    copy.querySelector('#preview').replaceWith(picture);
+
+    // Both shutters leave from where the live one is now, even mid-drag
+    const tab = copy.querySelector('.theme-slide__tab');
+    tab.style.transform = tabFrom;
+
+    const setMask = p => {
+        const u = toDark ? 1 - Math.pow(p, 2.2) : 1 - Math.pow(1 - p, 2.6);
+        const sag = 150 * Math.sin(u * Math.PI * 0.85);
+        const x = away.x + (rest.x - away.x) * u;
+        const y = away.y + (rest.y - away.y) * u + sag;
+        // Leaving light, the copy is lit inside the pool; arriving, it is cut away there
+        const [inside, outside] = toDark ? ['#000', 'transparent'] : ['transparent', '#000'];
+        const mask = `radial-gradient(circle ${radius.toFixed(1)}px at ${x.toFixed(1)}px ${y.toFixed(1)}px, ${inside} 74%, ${outside} 90%)`;
+        overlay.style.webkitMaskImage = mask;
+        overlay.style.maskImage = mask;
+    };
+    setMask(0);
+
+    overlay.appendChild(copy);
+    document.body.appendChild(overlay);
+    copy.querySelector('#slicePreviewContainer').scrollLeft = slicePreviewContainer.scrollLeft;
+    void tab.offsetWidth;
+    tab.style.transform = '';
+
+    swap();
+
+    const duration = toDark ? 880 : 1600;
+    const start = performance.now();
+    let frame = 0;
+    const step = now => {
+        const p = Math.min(Math.max((now - start) / duration, 0), 1);
+        if (p === 1) {
+            endSweep();
+            return;
+        }
+        drawPicture();
+        setMask(p);
+        frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+
+    endSweep = () => {
+        cancelAnimationFrame(frame);
+        overlay.remove();
+        endSweep = () => {};
+    };
 }
 
 function initializeTheme() {
@@ -103,16 +221,133 @@ function initializeTheme() {
     applyTheme(isDark ? 'dark' : 'light', false);
 }
 
+// 13 x 13 dot-matrix icons, the same size and pitch as the portfolio's LCD
+const LCD_ICONS = {
+    init: [
+        '..#########..',
+        '...#.....#...',
+        '...#.....#...',
+        '...#.###.#...',
+        '....#.#.#....',
+        '.....#.#.....',
+        '......#......',
+        '.....#.#.....',
+        '....#...#....',
+        '...#..#..#...',
+        '...#.###.#...',
+        '...#######...',
+        '..#########..'
+    ],
+    ready: [
+        '.............',
+        '....#####....',
+        '...##...##...',
+        '#############',
+        '#...........#',
+        '#....###..#.#',
+        '#...#...#...#',
+        '#...#.#.#...#',
+        '#...#...#...#',
+        '#....###....#',
+        '#...........#',
+        '#############',
+        '.............'
+    ],
+    scanning: [
+        '......#......',
+        '......#......',
+        '#.#.#.#......',
+        '#.#.#.#..###.',
+        '#.#.#.#.#####',
+        '#.#.#.#.#####',
+        '#.#.#.#.#####',
+        '#.#.#.#..###.',
+        '#.#.#.#......',
+        '#.#.#.#.#####',
+        '#.#.#.#.#####',
+        '......#......',
+        '......#......'
+    ],
+    captured: [
+        '.............',
+        '#############',
+        '#...........#',
+        '#........##.#',
+        '#........##.#',
+        '#...#.......#',
+        '#..###...#..#',
+        '#.#####.###.#',
+        '#.#########.#',
+        '#.#########.#',
+        '#...........#',
+        '#############',
+        '.............'
+    ],
+    error: [
+        '.............',
+        '#############',
+        '#...........#',
+        '#..#.....#..#',
+        '#...#...#...#',
+        '#....#.#....#',
+        '#.....#.....#',
+        '#....#.#....#',
+        '#...#...#...#',
+        '#..#.....#..#',
+        '#...........#',
+        '#############',
+        '.............'
+    ]
+};
+
+function lcdIconPath(grid) {
+    return grid.map((row, y) =>
+        Array.from(row.matchAll(/#+/g), run => `M${run.index} ${y}h${run[0].length}v1h-${run[0].length}Z`).join('')
+    ).join('');
+}
+
+let lcdRefreshTimer = null;
+
 /**
- * Update the hardware status indicator LED and label.
+ * Show a state on the LCD, with the brief fade of liquid crystal refreshing.
  */
 function setStatus(state, label) {
-    if (statusLed) {
-        statusLed.dataset.state = state;
-    }
-    if (statusText) {
+    const show = () => {
+        lcd.dataset.state = state;
+        lcd.classList.remove('is-updating');
+        lcdIconPaths.forEach(path => path.setAttribute('d', lcdIconPath(LCD_ICONS[state])));
         statusText.textContent = label;
+    };
+    clearTimeout(lcdRefreshTimer);
+    if (statusText.textContent === label && lcdIconPaths[0].hasAttribute('d')) {
+        show();
+        return;
     }
+    lcd.classList.add('is-updating');
+    lcdRefreshTimer = setTimeout(show, 90);
+}
+
+/**
+ * The speaker grille: a centre hole and five rings, 91 in all.
+ */
+function drawGrille() {
+    const rings = 5;
+    const dot = 0.22;
+    const extent = rings + dot + 0.08;
+    const holes = [[0, 0]];
+    for (let ring = 1; ring <= rings; ring++) {
+        for (let i = 0; i < 6 * ring; i++) {
+            const angle = (2 * Math.PI * i) / (6 * ring);
+            holes.push([ring * Math.cos(angle), ring * Math.sin(angle)]);
+        }
+    }
+    const grille = document.getElementById('grille');
+    grille.setAttribute('viewBox', `${-extent} ${-extent} ${extent * 2} ${extent * 2}`);
+    grille.innerHTML = holes.map(([x, y]) =>
+        `<g><circle cx="${x.toFixed(3)}" cy="${(y + 0.036).toFixed(3)}" r="${dot + 0.014}"/>` +
+        `<circle cx="${x.toFixed(3)}" cy="${(y - 0.022).toFixed(3)}" r="${dot + 0.012}"/>` +
+        `<circle cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" r="${dot}"/></g>`
+    ).join('');
 }
 
 /**
@@ -166,13 +401,10 @@ function updateTelemetry(elapsedMs = 0) {
     if (elapsedTimeEl) {
         elapsedTimeEl.textContent = formatElapsed(elapsedMs);
     }
-    if (outputDimensionsEl) {
-        outputDimensionsEl.textContent = `${outWidth} × ${outHeight} px`;
-    }
     if (stripMetaEl) {
         stripMetaEl.textContent = count > 0
-            ? `${outWidth} × ${outHeight} px · ${activeSliceWidth}px · ${activeCaptureFPS} fps`
-            : 'drag or scroll to inspect';
+            ? `${outWidth} × ${outHeight}`
+            : 'empty';
     }
 }
 
@@ -203,26 +435,6 @@ function parseBoundedInt(raw, min, max) {
     return Math.max(min, Math.min(max, Math.round(parsed)));
 }
 
-function syncStepperStates() {
-    stepperButtons.forEach(btn => {
-        const targetId = btn.dataset.stepTarget;
-        const delta = Number(btn.dataset.step);
-        if (isCapturing) {
-            btn.disabled = true;
-            return;
-        }
-        if (targetId === 'slitWidthInput') {
-            btn.disabled =
-                (delta < 0 && currentSliceWidth <= MIN_SLICE_WIDTH) ||
-                (delta > 0 && currentSliceWidth >= MAX_SLICE_WIDTH);
-        } else if (targetId === 'captureFpsInput') {
-            btn.disabled =
-                (delta < 0 && currentCaptureFPS <= MIN_CAPTURE_FPS) ||
-                (delta > 0 && currentCaptureFPS >= MAX_CAPTURE_FPS);
-        }
-    });
-}
-
 /**
  * Update slit width in pixels (1 - 100) while respecting active capture lock.
  */
@@ -233,7 +445,6 @@ function setSlitWidth(widthPx, syncInput = true) {
     if (syncInput && slitWidthInput) {
         slitWidthInput.value = String(clamped);
     }
-    syncStepperStates();
 }
 
 /**
@@ -246,7 +457,6 @@ function setCaptureFPS(fps, syncInput = true) {
     if (syncInput && captureFpsInput) {
         captureFpsInput.value = String(clamped);
     }
-    syncStepperStates();
 }
 
 function commitCaptureInputs() {
@@ -263,15 +473,14 @@ function commitCaptureInputs() {
 function setCaptureParamsDisabled(disabled) {
     if (slitWidthInput) {
         slitWidthInput.disabled = disabled;
-        const field = slitWidthInput.closest('.stepper-field');
+        const field = slitWidthInput.closest('.wheel');
         if (field) field.classList.toggle('is-disabled', disabled);
     }
     if (captureFpsInput) {
         captureFpsInput.disabled = disabled;
-        const field = captureFpsInput.closest('.stepper-field');
+        const field = captureFpsInput.closest('.wheel');
         if (field) field.classList.toggle('is-disabled', disabled);
     }
-    syncStepperStates();
 }
 
 /**
@@ -281,25 +490,25 @@ function describeCameraError(error) {
     const name = error && error.name ? error.name : '';
     if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         return {
-            title: 'camera permission required',
-            message: 'allow camera access in your browser settings, then press retry camera.'
+            title: 'Camera permission required',
+            message: 'Allow camera access in your browser settings, then try again.'
         };
     }
     if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
         return {
-            title: 'no camera found',
-            message: 'connect or enable a camera device, then press retry camera.'
+            title: 'No camera found',
+            message: 'Connect or enable a camera, then try again.'
         };
     }
     if (name === 'NotReadableError' || name === 'TrackStartError') {
         return {
-            title: 'camera in use',
-            message: 'another application may be using your camera. close it and retry.'
+            title: 'Camera in use',
+            message: 'Another app may be using your camera. Close it, then try again.'
         };
     }
     return {
-        title: 'camera unavailable',
-        message: 'unable to open video feed. verify permissions or https and try again.'
+        title: 'Camera unavailable',
+        message: 'The video feed would not open. Check camera permission and that the page is on https, then try again.'
     };
 }
 
@@ -308,19 +517,19 @@ function describeCameraError(error) {
  */
 async function getCameras() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setStatus('error', 'no signal');
+        setStatus('error', 'No signal');
         cameraSelect.innerHTML = '<option value="">camera api unavailable</option>';
         showCameraOverlay(
-            'camera api unavailable',
-            'use a modern browser over https or localhost to access camera feeds.',
+            'Camera not available',
+            'Use a modern browser over https or localhost to access camera feeds.',
             false
         );
         captureButton.disabled = true;
         return;
     }
 
-    setStatus('init', 'init');
-    showCameraOverlay('initializing camera', 'waiting for camera feed permission...', false);
+    setStatus('init', 'Starting');
+    showCameraOverlay('Starting camera', 'Allow camera access when your browser asks.', false);
 
     try {
         // Request temporary stream first so device labels populate across desktop and mobile
@@ -378,10 +587,10 @@ async function getCameras() {
 
         if (cameraSelect.options.length === 0) {
             cameraSelect.innerHTML = '<option value="">no cameras found</option>';
-            setStatus('error', 'no signal');
+            setStatus('error', 'No signal');
             showCameraOverlay(
-                'no camera found',
-                'no video input devices were detected. connect a camera and retry.',
+                'No camera found',
+                'No video input devices were detected. Connect a camera, then try again.',
                 true
             );
             captureButton.disabled = true;
@@ -392,7 +601,7 @@ async function getCameras() {
     } catch (error) {
         console.error('Error getting cameras:', error);
         cameraSelect.innerHTML = '<option value="">no cameras found</option>';
-        setStatus('error', 'no signal');
+        setStatus('error', 'No signal');
         captureButton.disabled = true;
         const info = describeCameraError(error);
         showCameraOverlay(info.title, info.message, true);
@@ -402,11 +611,8 @@ async function getCameras() {
 function syncPreviewFrameSize() {
     if (!preview || !previewContainer) return;
     if (preview.videoWidth > 0 && preview.videoHeight > 0) {
-        const aspectRatio = preview.videoWidth / preview.videoHeight;
-        preview.style.aspectRatio = String(aspectRatio);
-        const maxH = window.innerWidth <= 768 ? 220 : 360;
-        // Constrain bezel max-width to match rendered height so slit hairline never overhangs
-        previewContainer.style.maxWidth = Math.round(maxH * aspectRatio) + 'px';
+        // CSS fits this ratio inside the glass, so the slit line always spans the real frame
+        previewContainer.style.setProperty('--frame-ratio', String(preview.videoWidth / preview.videoHeight));
         previewContainer.classList.add('has-stream');
         if (cameraResolutionEl) {
             cameraResolutionEl.textContent = `${preview.videoWidth} × ${preview.videoHeight}`;
@@ -422,7 +628,7 @@ async function startCamera() {
         stopCapturing();
     }
 
-    setStatus('init', 'init');
+    setStatus('init', 'Starting');
 
     try {
         if (stream) {
@@ -474,13 +680,13 @@ async function startCamera() {
         hideCameraOverlay();
         captureButton.disabled = false;
         clearButton.disabled = capturedSlices.length === 0;
-        setStatus(capturedSlices.length > 0 ? 'captured' : 'ready', capturedSlices.length > 0 ? 'captured' : 'ready');
+        setStatus(capturedSlices.length > 0 ? 'captured' : 'ready', capturedSlices.length > 0 ? 'Captured' : 'Ready');
     } catch (error) {
         console.error('Error starting camera:', error);
         captureButton.disabled = true;
-        setStatus('error', 'no signal');
+        setStatus('error', 'No signal');
         if (cameraResolutionEl) {
-            cameraResolutionEl.textContent = '— × —';
+            cameraResolutionEl.textContent = 'no camera';
         }
         const info = describeCameraError(error);
         showCameraOverlay(info.title, info.message, true);
@@ -500,16 +706,15 @@ function stopCamera() {
     }
     preview.srcObject = null;
     if (previewContainer) {
-        previewContainer.style.maxWidth = '';
         previewContainer.classList.remove('has-stream');
     }
     if (cameraResolutionEl) {
-        cameraResolutionEl.textContent = '— × —';
+        cameraResolutionEl.textContent = 'no camera';
     }
     captureButton.disabled = true;
     downloadButton.disabled = capturedSlices.length === 0;
     clearButton.disabled = capturedSlices.length === 0;
-    setStatus('error', 'no signal');
+    setStatus('error', 'No signal');
 }
 
 /**
@@ -520,6 +725,7 @@ function startCapturing() {
 
     commitCaptureInputs();
 
+    endSweep();
     isCapturing = true;
     captureVideoWidth = preview.videoWidth;
     captureVideoHeight = preview.videoHeight;
@@ -539,14 +745,12 @@ function startCapturing() {
     slicePreview.height = 0;
     slicePreview.style.width = '';
     slicePreview.style.height = '';
-    slicePreviewContainer.style.height = '';
     slicePreviewContainer.scrollLeft = 0;
     slicePreviewContainer.classList.remove('has-slices');
 
     captureButton.classList.add('recording');
-    captureButton.setAttribute('aria-pressed', 'true');
     if (captureButtonLabel) {
-        captureButtonLabel.textContent = 'stop capturing';
+        captureButtonLabel.textContent = 'stop';
     }
     if (previewContainer) {
         previewContainer.classList.add('is-recording');
@@ -554,8 +758,9 @@ function startCapturing() {
 
     downloadButton.disabled = true;
     clearButton.disabled = true;
+    setViewable(false);
     setCaptureParamsDisabled(true);
-    setStatus('scanning', 'scanning');
+    setStatus('scanning', 'Scanning');
     updateTelemetry(0);
 
     const interval = 1000 / activeCaptureFPS;
@@ -575,9 +780,8 @@ function stopCapturing() {
     }
 
     captureButton.classList.remove('recording');
-    captureButton.setAttribute('aria-pressed', 'false');
     if (captureButtonLabel) {
-        captureButtonLabel.textContent = 'start capturing';
+        captureButtonLabel.textContent = 'scan';
     }
     if (previewContainer) {
         previewContainer.classList.remove('is-recording');
@@ -588,12 +792,13 @@ function stopCapturing() {
     const hasSlices = capturedSlices.length > 0;
     downloadButton.disabled = !hasSlices;
     clearButton.disabled = !hasSlices;
+    setViewable(hasSlices);
 
     if (hasSlices) {
-        setStatus('captured', 'captured');
+        setStatus('captured', 'Captured');
         updateTelemetry(elapsedMs);
     } else {
-        setStatus(stream ? 'ready' : 'error', stream ? 'ready' : 'no signal');
+        setStatus(stream ? 'ready' : 'error', stream ? 'Ready' : 'No signal');
         updateTelemetry(0);
     }
 }
@@ -665,6 +870,44 @@ function appendSliceToFullRes(imageData, sliceIndex) {
 }
 
 /**
+ * Draw the whole scan into a canvas shown at the given CSS size.
+ */
+function drawScan(canvas, displayWidth, displayHeight) {
+    const exportWidth = capturedSlices.length * activeSliceWidth;
+    const exportHeight = captureVideoHeight || preview.videoHeight;
+    const density = Math.min(
+        window.devicePixelRatio || 1,
+        2,
+        MAX_PREVIEW_BITMAP_WIDTH / displayWidth,
+        Math.sqrt(MAX_PREVIEW_BITMAP_AREA / (displayWidth * displayHeight))
+    );
+    const bitmapWidth = Math.max(1, Math.round(displayWidth * density));
+    const bitmapHeight = Math.max(1, Math.round(displayHeight * density));
+
+    if (canvas.width !== bitmapWidth || canvas.height !== bitmapHeight) {
+        canvas.width = bitmapWidth;
+        canvas.height = bitmapHeight;
+    }
+    canvas.style.width = `${displayWidth}px`;
+    canvas.style.height = `${displayHeight}px`;
+
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, bitmapWidth, bitmapHeight);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    let srcX = 0;
+    fullResChunks.forEach(chunk => {
+        const dstX = Math.round((srcX / exportWidth) * bitmapWidth);
+        srcX += chunk.usedWidth;
+        const dstW = Math.round((srcX / exportWidth) * bitmapWidth) - dstX;
+        if (dstW > 0) {
+            ctx.drawImage(chunk.canvas, 0, 0, chunk.usedWidth, exportHeight, dstX, 0, dstW, bitmapHeight);
+        }
+    });
+}
+
+/**
  * Draw captured slices into #slicePreview with uniform scaling true to the full-res export.
  */
 function updateSlicePreview() {
@@ -674,56 +917,14 @@ function updateSlicePreview() {
     if (!originalHeight) return;
 
     const exportWidth = capturedSlices.length * activeSliceWidth;
-    const maxHeight = window.innerWidth <= 768 ? 160 : 300;
+    const maxHeight = slicePreviewContainer.clientHeight;
+    if (!maxHeight) return;
     const scale = Math.min(1, maxHeight / originalHeight);
     const displayHeight = Math.max(1, originalHeight * scale);
     const displayWidth = Math.max(1, exportWidth * scale);
 
-    const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
-    const maxDprForWidth = MAX_PREVIEW_BITMAP_WIDTH / displayWidth;
-    const effectiveDpr = Math.min(rawDpr, maxDprForWidth);
+    drawScan(slicePreview, displayWidth, displayHeight);
 
-    const bitmapWidth = Math.max(1, Math.round(displayWidth * effectiveDpr));
-    const bitmapHeight = Math.max(1, Math.round(displayHeight * effectiveDpr));
-
-    if (slicePreview.width !== bitmapWidth || slicePreview.height !== bitmapHeight) {
-        slicePreview.width = bitmapWidth;
-        slicePreview.height = bitmapHeight;
-    }
-    slicePreview.style.width = `${displayWidth}px`;
-    slicePreview.style.height = `${displayHeight}px`;
-
-    const previewCtx = slicePreview.getContext('2d');
-    previewCtx.clearRect(0, 0, bitmapWidth, bitmapHeight);
-    previewCtx.imageSmoothingEnabled = true;
-    previewCtx.imageSmoothingQuality = 'high';
-
-    let srcXAccum = 0;
-    for (let i = 0; i < fullResChunks.length; i++) {
-        const chunk = fullResChunks[i];
-        if (!chunk || chunk.usedWidth === 0) continue;
-
-        const dstX = Math.round((srcXAccum / exportWidth) * bitmapWidth);
-        srcXAccum += chunk.usedWidth;
-        const dstEndX = Math.round((srcXAccum / exportWidth) * bitmapWidth);
-        const dstW = Math.max(0, dstEndX - dstX);
-
-        if (dstW > 0) {
-            previewCtx.drawImage(
-                chunk.canvas,
-                0,
-                0,
-                chunk.usedWidth,
-                originalHeight,
-                dstX,
-                0,
-                dstW,
-                bitmapHeight
-            );
-        }
-    }
-
-    slicePreviewContainer.style.height = '';
     slicePreviewContainer.classList.add('has-slices');
     slicePreviewContainer.scrollLeft = Math.max(0, Math.ceil(displayWidth) - slicePreviewContainer.clientWidth);
 }
@@ -809,29 +1010,14 @@ function clearSlices() {
     slicePreview.height = 0;
     slicePreview.style.width = '';
     slicePreview.style.height = '';
-    slicePreviewContainer.style.height = '';
     slicePreviewContainer.scrollLeft = 0;
     slicePreviewContainer.classList.remove('has-slices');
 
     downloadButton.disabled = true;
     clearButton.disabled = true;
+    setViewable(false);
     updateTelemetry(0);
-    setStatus(stream ? 'ready' : 'error', stream ? 'ready' : 'no signal');
-}
-
-function updatePlaybackFPS() {
-    if (!playbackFPSSelect) return;
-    const newFPS = parseInt(playbackFPSSelect.value, 10);
-    if (newFPS >= 1 && newFPS <= 100) {
-        playbackFPS = newFPS;
-        updateSlicePreview();
-    }
-}
-
-function initializePlaybackFPS() {
-    if (!playbackFPSSelect) return;
-    playbackFPSSelect.value = '60';
-    playbackFPS = 60;
+    setStatus(stream ? 'ready' : 'error', stream ? 'Ready' : 'No signal');
 }
 
 // Button & select listeners
@@ -851,10 +1037,64 @@ if (retryCameraButton) {
     retryCameraButton.addEventListener('click', getCameras);
 }
 
-if (themeToggle) {
+// The theme shutter: click it, drag it to either end, or use the arrow keys
+{
+    const tab = themeToggle.querySelector('.theme-slide__tab');
+    const isDark = () => themeToggle.getAttribute('aria-checked') === 'true';
+    let startY = 0;
+    let travel = 0;
+    let dragging = false;
+    let moved = false;
+
+    const release = () => {
+        dragging = false;
+        themeSlide.classList.remove('is-dragging');
+        tab.style.removeProperty('--drag');
+    };
+
+    themeToggle.addEventListener('pointerdown', event => {
+        const style = getComputedStyle(themeToggle);
+        travel = themeToggle.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - tab.offsetHeight;
+        startY = event.clientY;
+        dragging = true;
+        moved = false;
+        themeToggle.setPointerCapture(event.pointerId);
+    });
+
+    themeToggle.addEventListener('pointermove', event => {
+        if (!dragging) return;
+        const dy = event.clientY - startY;
+        if (Math.abs(dy) > 3) moved = true;
+        if (!moved) return;
+        themeSlide.classList.add('is-dragging');
+        const from = isDark() ? travel : 0;
+        tab.style.setProperty('--drag', `${Math.min(Math.max(from + dy, 0), travel) - from}px`);
+    });
+
+    themeToggle.addEventListener('pointerup', event => {
+        if (!dragging) return;
+        const dark = (isDark() ? travel : 0) + event.clientY - startY > travel / 2;
+        release();
+        if (moved && dark !== isDark()) applyTheme(dark ? 'dark' : 'light');
+    });
+
+    themeToggle.addEventListener('pointercancel', release);
+
     themeToggle.addEventListener('click', () => {
-        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        applyTheme(isDark ? 'light' : 'dark');
+        // A drag has already settled the theme by the time its click arrives
+        if (moved) {
+            moved = false;
+            return;
+        }
+        applyTheme(isDark() ? 'light' : 'dark');
+    });
+
+    themeToggle.addEventListener('keydown', event => {
+        const up = event.key === 'ArrowUp' || event.key === 'ArrowLeft';
+        const down = event.key === 'ArrowDown' || event.key === 'ArrowRight';
+        if (!up && !down) return;
+        event.preventDefault();
+        if (down !== isDark()) applyTheme(down ? 'dark' : 'light');
     });
 }
 
@@ -866,10 +1106,6 @@ themeLegends.forEach(legend => {
         }
     });
 });
-
-if (playbackFPSSelect) {
-    playbackFPSSelect.addEventListener('change', updatePlaybackFPS);
-}
 
 // Slit position range & reset controls
 if (slitPositionInput) {
@@ -985,63 +1221,225 @@ if (captureFpsInput) {
     });
 }
 
-stepperButtons.forEach(btn => {
-    btn.addEventListener('click', event => {
-        if (isCapturing) return;
-        commitCaptureInputs();
-        const targetId = btn.dataset.stepTarget;
-        const baseStep = Number(btn.dataset.step) || 0;
-        const multiplier = event.shiftKey ? (targetId === 'captureFpsInput' ? 10 : 5) : 1;
-        const delta = baseStep * multiplier;
+/**
+ * Thumbwheels: drag up or down to roll the value, tap the upper or lower half to step by one.
+ * The number field beneath each wheel is the keyboard and screen reader control.
+ */
+const WHEEL_FACES = 30;
+const WHEEL_DEG_PER_PX = 180 / (Math.PI * 50); // surface tracks the finger on a 50px radius drum
+const WHEEL_PX_PER_STEP = 7;
+const WHEEL_TAP_SLOP = 5;
 
-        if (targetId === 'slitWidthInput') {
-            setSlitWidth(currentSliceWidth + delta, true);
-        } else if (targetId === 'captureFpsInput') {
-            setCaptureFPS(currentCaptureFPS + delta, true);
+const wheelParams = {
+    slitWidthInput: { get: () => currentSliceWidth, set: setSlitWidth },
+    captureFpsInput: { get: () => currentCaptureFPS, set: setCaptureFPS }
+};
+
+wheels.forEach(wheel => {
+    const param = wheelParams[wheel.dataset.wheelFor];
+    const pocket = wheel.querySelector('.wheel__pocket');
+    const drum = wheel.querySelector('.wheel__drum');
+
+    for (let i = 0; i < WHEEL_FACES; i++) {
+        const face = document.createElement('i');
+        face.style.setProperty('--i', i);
+        drum.appendChild(face);
+    }
+
+    let turn = 0;
+    let pointerId = null;
+    let startY = 0;
+    let lastY = 0;
+    let pending = 0;
+    let rolled = false;
+
+    // Returns false once the value is against its end stop
+    const step = amount => {
+        const before = param.get();
+        param.set(before + amount);
+        if (param.get() === before) return false;
+        if (navigator.vibrate) navigator.vibrate(3);
+        return true;
+    };
+
+    const rotate = (deg, animated) => {
+        turn += deg;
+        drum.classList.toggle('is-stepping', animated);
+        drum.style.setProperty('--turn', `${turn}deg`);
+    };
+
+    // Positive pixels roll the value up
+    const roll = px => {
+        pending += px;
+        const steps = Math.trunc(pending / WHEEL_PX_PER_STEP);
+        if (steps !== 0) {
+            pending -= steps * WHEEL_PX_PER_STEP;
+            if (!step(steps)) {
+                pending = 0;
+                return;
+            }
         }
+        rotate(px * WHEEL_DEG_PER_PX, false);
+    };
+
+    pocket.addEventListener('pointerdown', event => {
+        if (isCapturing || pointerId !== null) return;
+        event.preventDefault();
+        if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+        commitCaptureInputs();
+        pointerId = event.pointerId;
+        startY = lastY = event.clientY;
+        pending = 0;
+        rolled = false;
+        pocket.setPointerCapture(pointerId);
     });
+
+    pocket.addEventListener('pointermove', event => {
+        if (event.pointerId !== pointerId) return;
+        if (!rolled && Math.abs(event.clientY - startY) < WHEEL_TAP_SLOP) return;
+        rolled = true;
+        roll(lastY - event.clientY);
+        lastY = event.clientY;
+    });
+
+    pocket.addEventListener('pointerup', event => {
+        if (event.pointerId !== pointerId) return;
+        pointerId = null;
+        if (rolled) return;
+        const rect = pocket.getBoundingClientRect();
+        const direction = event.clientY < rect.top + rect.height / 2 ? 1 : -1;
+        if (step(direction)) rotate(direction * 12, true);
+    });
+
+    pocket.addEventListener('pointercancel', event => {
+        if (event.pointerId === pointerId) pointerId = null;
+    });
+
+    pocket.addEventListener('wheel', event => {
+        event.preventDefault();
+        if (isCapturing) return;
+        const px = event.deltaMode === 1 ? event.deltaY * WHEEL_PX_PER_STEP : event.deltaY / 4;
+        roll(-px);
+    }, { passive: false });
 });
 
 // Drag-to-pan exposure strip when overflowing horizontally
-if (slicePreviewContainer) {
-    let isPanningStrip = false;
-    let panStartX = 0;
-    let panStartScroll = 0;
+/**
+ * Drag to scroll with a mouse or pen, and tell a drag from a click.
+ * Fingers use the browser's own scrolling.
+ */
+function makePannable(element, onClick) {
+    let from = null;
+    let moved = false;
 
-    slicePreviewContainer.addEventListener('pointerdown', event => {
-        if (!slicePreviewContainer.classList.contains('has-slices')) return;
-        if (slicePreviewContainer.scrollWidth <= slicePreviewContainer.clientWidth) return;
-        isPanningStrip = true;
-        panStartX = event.clientX;
-        panStartScroll = slicePreviewContainer.scrollLeft;
-        slicePreviewContainer.classList.add('is-dragging');
-        if (slicePreviewContainer.setPointerCapture) {
-            slicePreviewContainer.setPointerCapture(event.pointerId);
-        }
+    element.addEventListener('pointerdown', event => {
+        moved = false;
+        if (event.pointerType === 'touch' || event.button !== 0) return;
+        from = { x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop };
     });
 
-    slicePreviewContainer.addEventListener('pointermove', event => {
-        if (!isPanningStrip) return;
-        const deltaX = event.clientX - panStartX;
-        slicePreviewContainer.scrollLeft = panStartScroll - deltaX;
+    element.addEventListener('pointermove', event => {
+        if (!from) return;
+        const dx = event.clientX - from.x;
+        const dy = event.clientY - from.y;
+        if (!moved && Math.hypot(dx, dy) > 4) {
+            moved = true;
+            element.setPointerCapture(event.pointerId);
+            element.classList.add('is-dragging');
+        }
+        if (!moved) return;
+        element.scrollLeft = from.left - dx;
+        element.scrollTop = from.top - dy;
     });
 
-    const endStripPan = event => {
-        if (!isPanningStrip) return;
-        isPanningStrip = false;
-        slicePreviewContainer.classList.remove('is-dragging');
-        if (slicePreviewContainer.releasePointerCapture && slicePreviewContainer.hasPointerCapture(event.pointerId)) {
-            slicePreviewContainer.releasePointerCapture(event.pointerId);
-        }
+    const end = () => {
+        from = null;
+        element.classList.remove('is-dragging');
     };
+    element.addEventListener('pointerup', end);
+    element.addEventListener('pointercancel', end);
 
-    slicePreviewContainer.addEventListener('pointerup', endStripPan);
-    slicePreviewContainer.addEventListener('pointercancel', endStripPan);
+    element.addEventListener('click', event => {
+        if (!moved) onClick(event);
+        moved = false;
+    });
 }
+
+/**
+ * Full-screen viewer: the scan fitted to the screen, or filling it to pan along.
+ */
+let viewerFilled = false;
+
+function setViewable(viewable) {
+    expandButton.hidden = !viewable;
+    expandButton.parentElement.classList.toggle('is-viewable', viewable);
+}
+
+function layoutViewer() {
+    const width = capturedSlices.length * activeSliceWidth;
+    const height = captureVideoHeight;
+    const across = viewerStage.clientWidth / width;
+    const down = viewerStage.clientHeight / height;
+    const fit = Math.min(across, down);
+    // Filling stops at twice life size, or a thin scan would blow up into blur
+    const fill = Math.min(Math.max(across, down), Math.max(2, fit));
+    const canZoom = fill > fit * 1.1;
+    viewerFilled = viewerFilled && canZoom;
+
+    const scale = viewerFilled ? fill : fit;
+    drawScan(viewerImage, Math.max(1, width * scale), Math.max(1, height * scale));
+    viewer.classList.toggle('can-zoom', canZoom);
+    viewer.classList.toggle('is-filled', viewerFilled);
+    viewerZoom.disabled = !canZoom;
+    viewerZoom.querySelector('.key__label').textContent = viewerFilled ? 'fit' : 'fill';
+}
+
+function openViewer() {
+    if (isCapturing || capturedSlices.length === 0 || viewer.open) return;
+    endSweep();
+    viewerFilled = false;
+    viewerMeta.textContent = stripMetaEl.textContent;
+    viewer.showModal();
+    layoutViewer();
+}
+
+/**
+ * Switch between fit and fill, keeping the given point of the image in the middle.
+ */
+function toggleViewerZoom(x = 0.5, y = 0.5) {
+    viewerFilled = !viewerFilled;
+    layoutViewer();
+    viewerStage.scrollLeft = x * viewerImage.offsetWidth - viewerStage.clientWidth / 2;
+    viewerStage.scrollTop = y * viewerImage.offsetHeight - viewerStage.clientHeight / 2;
+}
+
+makePannable(slicePreviewContainer, openViewer);
+expandButton.addEventListener('click', openViewer);
+
+makePannable(viewerStage, event => {
+    const box = viewerImage.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width;
+    const y = (event.clientY - box.top) / box.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) {
+        viewer.close();
+    } else if (viewer.classList.contains('can-zoom')) {
+        toggleViewerZoom(x, y);
+    }
+});
+
+viewerZoom.addEventListener('click', () => toggleViewerZoom());
+document.getElementById('viewerSave').addEventListener('click', downloadImage);
+document.getElementById('viewerClose').addEventListener('click', () => viewer.close());
+viewer.addEventListener('close', () => {
+    if (viewer.open) return;
+    // Hand the full-size bitmap's memory back
+    viewerImage.width = 0;
+    viewerImage.height = 0;
+});
 
 // Spacebar shutter shortcut
 document.addEventListener('keydown', event => {
-    if (event.code !== 'Space' || event.repeat) return;
+    if (event.code !== 'Space' || event.repeat || viewer.open) return;
 
     const target = event.target;
     if (target) {
@@ -1061,19 +1459,25 @@ document.addEventListener('keydown', event => {
     }
 });
 
+// Turning the phone swaps the camera's width and height mid-stream
+preview.addEventListener('resize', syncPreviewFrameSize);
+
 // Keep viewfinder and preview strip synchronized across responsive viewport changes
 window.addEventListener('resize', () => {
     syncPreviewFrameSize();
     if (capturedSlices.length > 0) {
         updateSlicePreview();
     }
+    if (viewer.open) {
+        layoutViewer();
+    }
 });
 
 // Initialize instrument state
+drawGrille();
 initializeTheme();
 setSlitPosition(50);
 setSlitWidth(SLICE_WIDTH, true);
 setCaptureFPS(CAPTURE_FPS, true);
 updateTelemetry(0);
-initializePlaybackFPS();
 getCameras();
